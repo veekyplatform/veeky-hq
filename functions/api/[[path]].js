@@ -6,12 +6,13 @@
 const SESSION_COOKIE = "vhq_session";
 const SESSION_DAYS = 30;
 
-const FALLBACK_ORDER = ["gemini", "groq", "openrouter", "nvidia", "workersai"];
+const FALLBACK_ORDER = ["gemini", "groq", "openrouter", "nvidia", "workersai", "aihorde"];
 
 const PROVIDER_FALLBACK_MODEL = {
   gemini: ["gemini-flash-latest", "gemini-3.5-flash-lite"],
   groq: ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
   openrouter: ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"],
+  aihorde: ["anonymous"],
   nvidia: ["mistralai/mistral-large-4-1t-a52b"],
   workersai: ["@cf/qwen/qwen2.5-coder-32b-instruct", "@cf/meta/llama-3.1-8b-instruct"],
 };
@@ -1008,6 +1009,15 @@ async function roomPost(env, request) {
       });
     } catch (err) {
       errors.push({ agent: a.name, error: String(err && err.message ? err.message : err) });
+      try {
+        text = await providerCall(env, "aihorde", "anonymous", {
+          system,
+          messages: [{ role: "user", content: userMsg }],
+          maxTokens: ROOM_MAX_TOKENS,
+        });
+      } catch (err2) {
+        errors.push({ agent: a.name + " (aihorde fallback)", error: String(err2 && err2.message ? err2.message : err2) });
+      }
       continue;
     }
     const rid = "rm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);

@@ -183,11 +183,11 @@ export function mountOffice(svg, opts = {}) {
     // Screen-aligned plate sitting on the desk top: readable at 100% zoom.
     const p = P(d.x + d.w / 2, d.y + d.d * 0.5, 0.74);
     const nameW = d.label.length * 7.2 + 18;
-    const roleW = d.role.length * 4.65 + 18;
+    const roleW = d.role.length * 4.4 + 16;
     const w = Math.max(nameW, roleW, 74);
     el("rect", { x: p[0] - w / 2, y: p[1] - 21, width: w, height: 31, rx: 6, fill: "rgba(8,14,20,.94)", stroke: "rgba(120,160,195,.35)", "stroke-width": 1 }, g);
     textNode(g, d.label, p[0], p[1] - 9, { "text-anchor": "middle", fill: color || "#e8f1fb", "font-size": "11", "font-weight": "700", "font-family": "Cairo, sans-serif" }, g);
-    textNode(g, d.role, p[0], p[1] + 5.5, { "text-anchor": "middle", fill: "#8ba1b7", "font-size": "7.6", "font-family": "Cairo, sans-serif" }, g);
+    textNode(g, d.role, p[0], p[1] + 5.5, { "text-anchor": "middle", fill: "#8ba1b7", "font-size": "7.4", "font-family": "Cairo, sans-serif" }, g);
   }
 
   function drawDesk(d) {

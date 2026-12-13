@@ -78,6 +78,33 @@ function renderIdentity() {
   const lead = R.agents.find((a) => a.role_type === "coordinator") || R.agents[0];
   const leadEl = $r("roomLeader");
   if (leadEl) leadEl.textContent = lead ? lead.name : "محسن";
+  renderMentionChips();
+}
+
+function renderMentionChips() {
+  const box = $r("roomMentionChips");
+  if (!box) return;
+  const chips = ['<button type="button" class="mention-chip all" data-mention="@all">@all</button>'];
+  for (const a of R.agents) {
+    if (!a.name) continue;
+    chips.push('<button type="button" class="mention-chip" data-mention="' + esc("@" + a.name) + '">' + esc("@" + a.name) + "</button>");
+  }
+  box.innerHTML = chips.join("");
+}
+
+function insertMention(token) {
+  const inp = $r("roomInput");
+  if (!inp || !token) return;
+  const start = typeof inp.selectionStart === "number" ? inp.selectionStart : inp.value.length;
+  const end = typeof inp.selectionEnd === "number" ? inp.selectionEnd : start;
+  const before = inp.value.slice(0, start);
+  const after = inp.value.slice(end);
+  const lead = before.length && !/\s$/.test(before) ? " " : "";
+  const ins = lead + token + " ";
+  inp.value = before + ins + after;
+  const pos = (before + ins).length;
+  inp.focus();
+  try { inp.setSelectionRange(pos, pos); } catch (e) {}
 }
 
 function renderRoom() {
@@ -225,6 +252,15 @@ function wire() {
         e.preventDefault();
         sendRoom();
       }
+    });
+  }
+
+  const chips = $r("roomMentionChips");
+  if (chips) {
+    chips.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-mention]");
+      if (!b) return;
+      insertMention(b.getAttribute("data-mention"));
     });
   }
 

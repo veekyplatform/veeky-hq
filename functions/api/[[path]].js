@@ -338,9 +338,11 @@ async function providerCall(env, provider, model, { system, messages, maxTokens 
       body: JSON.stringify({ prompt, params: { max_length: Math.min(maxTokens, 400), max_context_length: 2048 } }),
       signal: timeout,
     });
-    const subData = await sub.json().catch(() => ({}));
+    const subText = await sub.text().catch(() => "");
+    let subData = {};
+    try { subData = JSON.parse(subText || "{}"); } catch (e) { subData = {}; }
     const jobId = subData && subData.id;
-    if (!jobId) throw new Error("aihorde_submit");
+    if (!jobId) throw new Error("aihorde_submit_" + sub.status + "_" + String(subText || "").replace(/\s+/g, " ").slice(0, 160));
     for (let i = 0; i < 11; i++) {
       await new Promise((r) => setTimeout(r, 3000));
       const st = await fetch(`https://aihorde.net/api/v2/generate/text/status/${jobId}`, { headers: { apikey: key } });

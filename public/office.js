@@ -101,17 +101,114 @@ const DESK_SLOTS = [
 
 let DESKS = [];
 const plates = [];
+const deskScreens = new Map();
+const deskHalos = new Map();
 
-const WAYPOINTS = [
-  { x: 6.0, y: 3.6, wait: true },
-  { x: 5.4, y: 4.4, wait: true },
-  { x: 6.6, y: 4.4, wait: true },
-  { x: 15.0, y: 2.4 },
-  { x: 3.0, y: 2.6 },
-  { x: 14.6, y: 10.4 },
-  { x: 6.6, y: 11.6 },
-  { x: 12.0, y: 11.8 },
+// Solid furniture the walkers must go around. Filled once the desks are laid out.
+const BLOCK = [];
+function buildBlocks() {
+  BLOCK.length = 0;
+  for (const d of DESKS) BLOCK.push({ x0: d.x - 0.1, y0: d.y - 0.1, x1: d.x + d.w + 0.1, y1: d.y + d.d + 0.1 });
+  BLOCK.push({ x0: 7.0, y0: 5.2, x1: 11.4, y1: 8.4 });   // المدير (زجاج مقفول)
+  BLOCK.push({ x0: 1.5, y0: 1.8, x1: 4.3, y1: 3.3 });     // طربيزة الاجتماعات
+  BLOCK.push({ x0: 13.4, y0: 0.7, x1: 16.8, y1: 1.75 });  // كاونتر القهوة
+  BLOCK.push({ x0: 12.4, y0: 8.6, x1: 15.5, y1: 10.5 });  // بلياردو
+  BLOCK.push({ x0: 15.6, y0: 9.8, x1: 17.9, y1: 11.3 });  // تنس طاولة
+  BLOCK.push({ x0: 4.4, y0: 10.4, x1: 7.4, y1: 12.0 });   // طاولة الانتظار
+  BLOCK.push({ x0: 8.5, y0: 12.3, x1: 10.9, y1: 12.95 }); // رفوف المكتبة
+  BLOCK.push({ x0: 9.0, y0: 11.4, x1: 10.1, y1: 12.1 });  // طربيزة المكتبة
+}
+
+// Everywhere an idle employee can be. Spots are standing places next to the furniture.
+const DESTINATIONS = [
+  { id: "coffee", label: "ركن القهوة", spots: [[13.6, 2.45], [14.9, 2.45], [16.1, 2.45], [13.3, 3.15], [16.9, 2.9]] },
+  { id: "games", label: "بلياردو وتنس", spots: [[12.3, 9.4], [12.3, 10.7], [13.6, 10.9], [15.2, 11.0], [16.4, 12.0], [15.2, 12.15], [13.4, 12.1]] },
+  { id: "library", label: "المكتبة", spots: [[8.9, 11.9], [9.7, 11.95], [10.5, 11.9], [10.9, 12.5], [8.6, 12.5]] },
+  { id: "meeting", label: "قاعة الاجتماعات", spots: [[1.8, 1.3], [2.9, 1.3], [4.0, 1.3], [1.8, 3.6], [2.9, 3.6], [4.0, 3.6]] },
+  { id: "corridor", label: "الممر", spots: [[5.2, 4.9], [6.6, 4.9], [9.9, 4.7], [11.6, 5.4], [5.2, 8.8], [11.7, 7.4], [3.0, 5.4], [12.0, 6.6]] },
 ];
+
+const STEP = 0.25;
+function freeAt(x, y) {
+  if (x < 0.45 || y < 0.45 || x > FX - 0.45 || y > FY - 0.45) return false;
+  for (const b of BLOCK) if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) return false;
+  return true;
+}
+function nearestFree(x, y) {
+  if (freeAt(x, y)) return { x, y };
+  for (let r = STEP; r < 3.2; r += STEP) {
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * Math.PI * 2;
+      const nx = x + Math.cos(ang) * r, ny = y + Math.sin(ang) * r;
+      if (freeAt(nx, ny)) return { x: nx, y: ny };
+    }
+  }
+  return { x, y };
+}
+function lineClear(a, b) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  const n = Math.max(2, Math.ceil(d / 0.12));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (!freeAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+  }
+  return true;
+}
+// Breadth-first over a small grid, then pulled tight so people walk straight where they can.
+function findPath(from, to) {
+  const gx = Math.round(FX / STEP), gy = Math.round(FY / STEP);
+  const cell = (x, y) => [Math.min(gx - 1, Math.max(0, Math.round(x / STEP))), Math.min(gy - 1, Math.max(0, Math.round(y / STEP)))];
+  const start = nearestFree(from.x, from.y), goal = nearestFree(to.x, to.y);
+  const [sx, sy] = cell(start.x, start.y), [tx, ty] = cell(goal.x, goal.y);
+  const key = (x, y) => y * gx + x;
+  const seen = new Uint8Array(gx * gy);
+  const prev = new Int32Array(gx * gy).fill(-1);
+  const q = [key(sx, sy)];
+  seen[key(sx, sy)] = 1;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  let found = false;
+  for (let head = 0; head < q.length && !found; head++) {
+    const cur = q[head];
+    const cx = cur % gx, cy = Math.floor(cur / gx);
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= gx || ny >= gy) continue;
+      const k = key(nx, ny);
+      if (seen[k]) continue;
+      const wx = nx * STEP, wy = ny * STEP;
+      if (!freeAt(wx, wy)) continue;
+      if (dx && dy && (!freeAt(cx * STEP + dx * STEP, cy * STEP) || !freeAt(cx * STEP, cy * STEP + dy * STEP))) continue;
+      seen[k] = 1;
+      prev[k] = cur;
+      if (nx === tx && ny === ty) { found = true; break; }
+      q.push(k);
+    }
+  }
+  const pts = [];
+  if (found) {
+    let k = key(tx, ty);
+    while (k !== -1) {
+      pts.push({ x: (k % gx) * STEP, y: Math.floor(k / gx) * STEP });
+      k = prev[k];
+    }
+    pts.reverse();
+  }
+  pts.push({ x: goal.x, y: goal.y });
+  if (!pts.length) return [{ x: goal.x, y: goal.y }];
+  // string-pull
+  const out = [];
+  let anchor = { x: from.x, y: from.y };
+  let i = 0;
+  while (i < pts.length) {
+    let j = pts.length - 1;
+    for (; j > i; j--) if (lineClear(anchor, pts[j])) break;
+    out.push(pts[j]);
+    anchor = pts[j];
+    i = j + 1;
+  }
+  if (!out.length) out.push({ x: goal.x, y: goal.y });
+  return out;
+}
 
 function shortRole(role, max) {
   const s = String(role || "").trim();
@@ -201,6 +298,10 @@ export function mountOffice(svg, opts = {}) {
     box(g, d.x + .5, d.y + .42, 1.05, .72, .06, .70, { top: "#111c27", left: "#0c141d", right: "#0e1720" });
     const scr = box(g, d.x + .5, d.y + .40, 1.05, .07, .62, .76, { top: "#173842", left: "#102a34", right: "#132f39" });
     scr.setAttribute("class", "screen");
+    deskScreens.set(d.id, scr);
+    const hp = P(d.x + d.w / 2, d.y + d.d / 2, 0);
+    const halo = el("ellipse", { cx: hp[0], cy: hp[1], rx: 34, ry: 17, fill: "rgba(70,225,205,.20)", stroke: "rgba(70,225,205,.55)", "stroke-width": 1.2, opacity: 0 }, g);
+    deskHalos.set(d.id, halo);
     // mug
     box(g, d.x + d.w - .72, d.y + .45, .34, .34, .26, .70, { top: "#46586c", left: "#2e3c4c", right: "#37475a" });
     // chair
@@ -334,10 +435,41 @@ export function mountOffice(svg, opts = {}) {
     return g;
   }
 
+  function drawLibrary() {
+    const g = el("g", {}, objLayer);
+    floorQuad(g, 8.35, 11.3, 2.75, 1.75, "#101b26", .9);
+    const sx = 8.55, sy = 12.3, sw = 2.3, sd = 0.5, sh = 1.65;
+    box(g, sx, sy, sw, sd, sh, 0, { top: "#2b3d4e", left: "#1a2632", right: "#22303d" });
+    const spine = ["#3ee0c8", "#7cc4ff", "#ffb454", "#e07a9a", "#9adc7a", "#c9a7ff", "#f0e0a0"];
+    for (let row = 0; row < 3; row++) {
+      let bx = sx + 0.07;
+      while (bx < sx + sw - 0.12) {
+        const bw = 0.05 + Math.random() * 0.045;
+        const bh = 0.26 + Math.random() * 0.14;
+        const z0 = 0.1 + row * 0.5;
+        poly([P(bx, sy + sd, z0 + bh), P(bx + bw, sy + sd, z0 + bh), P(bx + bw, sy + sd, z0), P(bx, sy + sd, z0)],
+          { fill: spine[Math.floor(Math.random() * spine.length)], opacity: .78 }, g);
+        bx += bw + 0.035;
+      }
+    }
+    box(g, 9.05, 11.42, 1.0, 0.66, .44, 0, { top: "#3a4f66", left: "#22303f", right: "#2a3a4b" });
+    box(g, 9.32, 11.55, .36, .3, .09, .44, { top: "#dbe8f3", left: "#a8bccd", right: "#bfd0de" });
+    [[8.8, 11.8], [10.35, 11.8]].forEach(([cx, cy]) => {
+      const c = P(cx, cy, 0);
+      el("rect", { x: c[0] - 8, y: c[1] - 13, width: 16, height: 14, rx: 4, fill: "#1e2d3b", stroke: "#2a3d50" }, g);
+    });
+    const p = P(9.75, 12.92, .06);
+    el("rect", { x: p[0] - 66, y: p[1] - 19, width: 132, height: 21, rx: 6, fill: "rgba(8,14,20,.85)", stroke: "rgba(120,160,195,.28)" }, g);
+    textNode(g, "ركن المكتبة — تعلّم وتدريب", p[0], p[1] - 4.5, { "text-anchor": "middle", fill: "#8ba1b7", "font-size": "9", "font-family": "Cairo, sans-serif" });
+    return g;
+  }
+
   drawMeetingRoom();
   drawWaitingTable();
   drawCoffeeCorner();
   drawGamesRoom();
+  drawLibrary();
+  buildBlocks();
   drawLounge();
   DESKS.forEach(drawDesk);
   drawJohnRoom();
@@ -378,58 +510,79 @@ export function mountOffice(svg, opts = {}) {
   }
 
   // Walking happens in steps: legs swing with the stride, the body bobs on each footfall.
-  function drawPerson(p) {
+  function drawPerson(p, now) {
     const walking = p.mode === "walk";
     const bob = walking ? Math.abs(Math.sin(p.phase)) * 2.2 : 0;
+    const typing = p.work && p.mode === "sit" ? Math.abs(Math.sin(now / 150)) * 1.1 : 0;
     const swing = walking ? Math.sin(p.phase) * 24 : 0;
     const [sx, sy] = P(p.x, p.y, 0);
-    p.g.setAttribute("transform", `translate(${sx},${sy - bob})`);
+    p.g.setAttribute("transform", `translate(${sx},${sy - bob - typing})`);
     p.legL.setAttribute("transform", `rotate(${swing} -3.7 -1)`);
     p.legR.setAttribute("transform", `rotate(${-swing} 3.7 -1)`);
     const lift = p.sit ? -4.5 : 0;
     p.body.setAttribute("transform", `translate(0,${lift}) scale(${p.facing * 1.3},1.3)`);
   }
 
-  // Route through the room's aisles instead of cutting across desks.
-  function routeTo(from, target) {
-    let best = null, bestCost = Infinity;
-    for (const j of WAYPOINTS) {
-      const cost = Math.hypot(j.x - from.x, j.y - from.y) + Math.hypot(target.x - j.x, target.y - j.y);
-      if (cost < bestCost) { bestCost = cost; best = j; }
-    }
-    const direct = Math.hypot(target.x - from.x, target.y - from.y);
-    if (best && bestCost < direct * 0.92) return [{ x: best.x, y: best.y }, { x: target.x, y: target.y }];
-    return [{ x: target.x, y: target.y }];
+  // Everyone shares one set of standing spots so two people never stand in the same place.
+  const takenSpots = new Set();
+  const spotKey = (sp) => sp[0].toFixed(2) + "," + sp[1].toFixed(2);
+
+  function releaseSpot(p) {
+    if (p.spotKey) { takenSpots.delete(p.spotKey); p.spotKey = null; }
+  }
+
+  function walkTo(p, target, dest) {
+    const t = nearestFree(target.x, target.y);
+    p.queue = findPath({ x: p.x, y: p.y }, t);
+    p.dest = dest;
+    p.mode = "walk";
   }
 
   function sendHome(p) {
+    releaseSpot(p);
     const home = agentHome(p.id);
-    p.queue = routeTo(p, home);
-    p.dest = "desk";
-    p.mode = "walk";
+    walkTo(p, home, "desk");
   }
 
-  const meetingTaken = new Set();
-
-  function startMeeting(p) {
-    const free = MEETING_SPOTS.filter((sp) => !meetingTaken.has(sp.x + "," + sp.y));
-    if (!free.length) return startBreak(p);
-    const spot = free[Math.floor(Math.random() * free.length)];
-    p.meetingSpot = spot.x + "," + spot.y;
-    meetingTaken.add(p.meetingSpot);
-    const path = routeTo(p, spot);
-    p.queue = path && path.length ? path : [{ x: spot.x, y: spot.y }];
-    p.dest = "meeting";
-    p.mode = "walk";
+  function freeSpots(excludeId) {
+    const pool = [];
+    for (const d of DESTINATIONS) {
+      for (const sp of d.spots) {
+        const k = spotKey(sp);
+        if (takenSpots.has(k)) continue;
+        if (!freeAt(sp[0], sp[1])) continue; // spot sits under furniture in today's layout
+        if (excludeId && d.id === excludeId && Math.random() < 0.55) continue;
+        pool.push({ id: d.id, sp });
+      }
+    }
+    return pool;
   }
 
-  function startBreak(p) {
-    const spots = WAYPOINTS.filter((w) => Math.hypot(w.x - p.x, w.y - p.y) > 2.5);
-    const list = spots.length ? spots : WAYPOINTS;
-    const spot = list[Math.floor(Math.random() * list.length)];
-    p.queue = routeTo(p, spot);
-    p.dest = "break";
-    p.mode = "walk";
+  function wander(p) {
+    releaseSpot(p);
+    const pool = freeSpots(p.destId);
+    if (!pool.length) { p.mode = "linger"; p.timer = 3; return; }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    takenSpots.add(spotKey(pick.sp));
+    p.spotKey = spotKey(pick.sp);
+    p.destId = pick.id;
+    walkTo(p, { x: pick.sp[0], y: pick.sp[1] }, "spot");
+  }
+
+  function parkIdle(p) {
+    releaseSpot(p);
+    const pool = freeSpots(null);
+    if (!pool.length) { p.mode = "linger"; p.timer = 4; return; }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    takenSpots.add(spotKey(pick.sp));
+    p.spotKey = spotKey(pick.sp);
+    p.destId = pick.id;
+    p.x = pick.sp[0];
+    p.y = pick.sp[1];
+    p.dest = "spot";
+    p.sit = false;
+    p.mode = "linger";
+    p.timer = 4 + Math.random() * 12;
   }
 
   function setBubble(p, str, ttl) {
@@ -453,13 +606,21 @@ export function mountOffice(svg, opts = {}) {
 
   function syncAgents() {
     for (const a of state.agents) {
-      if (!people.has(a.id)) {
-        const home = agentHome(a.id);
-        const p = makePerson(a);
-        p.x = home.x + (Math.random() - .5) * 1.4;
-        p.y = home.y + (Math.random() - .5) * 1.4;
-        p.tx = home.x;
-        p.ty = home.y;
+      if (people.has(a.id)) continue;
+      const home = agentHome(a.id);
+      const p = makePerson(a);
+      const st = statusFor(a.id);
+      const busy = st === "working" || st === "queued" || a.id === "john";
+      if (busy) {
+        p.x = home.x;
+        p.y = home.y;
+        p.dest = "desk";
+        p.sit = true;
+        p.mode = "sit";
+      } else {
+        p.x = home.x + (Math.random() - .5) * 1.2;
+        p.y = home.y + (Math.random() - .5) * 1.2;
+        parkIdle(p);
       }
     }
   }
@@ -491,58 +652,36 @@ export function mountOffice(svg, opts = {}) {
       const st = statusFor(a.id);
       const home = agentHome(a.id);
 
-      const busy = st === "working" || st === "queued";
+      const busy = st === "working" || st === "queued" || a.id === "john";
+      p.work = st === "working" || a.id === "john";
 
       if (busy) {
-        if (!p.sit && p.dest !== "desk") sendHome(p);
-      } else if (p.sit) {
+        if (p.dest !== "desk") sendHome(p);
+        else if (p.mode !== "walk" && p.mode !== "sit") { p.sit = true; p.mode = "sit"; }
+      } else if (p.dest === "desk") {
+        if (p.mode === "sit") { p.sit = false; p.mode = "stand"; p.timer = 0.5 + Math.random() * 0.6; }
+        else if (p.mode === "stand") { p.timer -= dt; if (p.timer <= 0) wander(p); }
+      } else if (p.mode === "linger") {
         p.timer -= dt;
-        if (p.timer <= 0) {
-          p.sit = false;
-          p.mode = "stand";
-          p.timer = 0.7 + Math.random() * 0.6;
-          if (p.dest === "meeting" && p.meetingSpot) {
-            meetingTaken.delete(p.meetingSpot);
-            p.meetingSpot = null;
-          }
-        }
+        if (p.timer <= 0) wander(p);
       } else if (p.mode === "stand") {
         p.timer -= dt;
-        if (p.timer <= 0) { p.mode = "idle"; p.timer = 0.5 + Math.random() * 2.5; }
-      } else if (p.mode === "idle") {
-        p.timer -= dt;
-        if (p.timer <= 0) {
-          if (Math.random() < 0.45) startMeeting(p);
-          else startBreak(p);
-        }
-      } else if (p.mode === "pause") {
-        p.timer -= dt;
-        if (p.timer <= 0) sendHome(p);
+        if (p.timer <= 0) wander(p);
       }
 
       if (p.mode === "walk" && p.queue.length) {
         const tgt = p.queue[0];
         const dx = tgt.x - p.x, dy = tgt.y - p.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < 0.09) {
+        if (dist < 0.1) {
           p.queue.shift();
           if (!p.queue.length) {
             p.x = tgt.x; p.y = tgt.y;
-            if (p.dest === "desk") {
-              p.sit = true;
-              p.mode = "sit";
-              p.timer = busy ? 3 : 18 + Math.random() * 22;
-            } else if (p.dest === "meeting") {
-              p.sit = true;
-              p.mode = "sit";
-              p.timer = 18 + Math.random() * 16;
-            } else {
-              p.mode = "pause";
-              p.timer = 7 + Math.random() * 9;
-            }
+            if (p.dest === "desk") { p.sit = true; p.mode = "sit"; }
+            else { p.sit = false; p.mode = "linger"; p.timer = 9 + Math.random() * 15; }
           }
         } else {
-          const speed = 1.65;
+          const speed = 1.55;
           const stepLen = Math.min(speed * dt, dist);
           p.x += (dx / dist) * stepLen;
           p.y += (dy / dist) * stepLen;
@@ -556,6 +695,12 @@ export function mountOffice(svg, opts = {}) {
       p.status.setAttribute("fill", colors[st]);
       p.status.setAttribute("opacity", st === "idle" ? 0 : 0.95);
 
+      const scr = deskScreens.get(a.id);
+      const halo = deskHalos.get(a.id);
+      const pul = 0.5 + 0.5 * Math.sin(now / 260);
+      if (scr) scr.setAttribute("fill", p.work ? `rgba(62,232,206,${(0.3 + 0.45 * pul).toFixed(3)})` : "#173842");
+      if (halo) halo.setAttribute("opacity", p.work ? (0.3 + 0.45 * pul).toFixed(3) : "0");
+
       const ev = latestEventFor(a.id);
       if (ev) {
         const ageMs = Date.now() - new Date(ev.created_at).getTime();
@@ -567,7 +712,7 @@ export function mountOffice(svg, opts = {}) {
         }
       }
 
-      drawPerson(p);
+      drawPerson(p, now);
     }
 
     svg.querySelectorAll(".steam").forEach((c, i) => {

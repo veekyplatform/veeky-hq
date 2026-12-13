@@ -290,7 +290,7 @@ async function providerCall(env, provider, model, { system, messages, maxTokens 
     }
     const msg = (data.choices && data.choices[0] && data.choices[0].message) || {};
     const text = (msg.content || msg.reasoning_content || "").trim();
-    if (!text) throw new Error(`${conf.err}_empty`);
+    if (!text) throw new Error(`${conf.err}_empty_${JSON.stringify(data).replace(/\s+/g," ").slice(0,180)}`);
     return text;
   }
 

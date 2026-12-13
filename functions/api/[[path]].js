@@ -513,7 +513,7 @@ async function chat(env, request) {
       const tasks = (parsed.tasks || []).filter((t) => t && t.title && valid.has(t.assignee) && valid.get(t.assignee).role_type !== "reviewer");
       if (tasks.length) {
         const projectId = uid("proj");
-        await env.DB.prepare("INSERT INTO projects (id,title,brief,mode,status,created_at,updated_at) VALUES (?,?,?,?,'planned',?,?)")
+        await env.DB.prepare("INSERT INTO projects (id,title,brief,mode,status,created_at,updated_at) VALUES (?,?,?,?,'approved',?,?)")
           .bind(projectId, String(projectTitle).slice(0, 120), text.slice(0, 2000), mode, nowIso(), nowIso()).run();
         const skipped = [];
         let created = 0;
@@ -525,12 +525,12 @@ async function chat(env, request) {
           }
           const id = uid("task");
           await env.DB.prepare(
-            "INSERT INTO tasks (id,title,brief,assignee,team,status,priority,source,project_id,expected,created_at,updated_at) VALUES (?,?,?,?,?,'planned',2,'manager',?,?,?,?)"
-          ).bind(id, String(t.title).slice(0, 200), String(t.brief || t.title).slice(0, 4000), a.id, a.team, projectId, String(t.expected || "").slice(0, 500), nowIso(), nowIso()).run();
+            "INSERT INTO tasks (id,title,brief,assignee,team,status,priority,source,project_id,expected,created_at,updated_at) VALUES (?,?,?,?,?,'queued',2,'manager',?,?,?,?)"
+          ).bind(id, String(t.title).slice(0, 200), String(t.brief || t.title).slice(0, 4000), a.id, a.team || "general", projectId, String(t.expected || "").slice(0, 500), nowIso(), nowIso()).run();
           await logEvent(env, a.id, id, "planned", `جون خطط: ${t.title}`);
           created += 1;
         }
-        plan = { id: projectId, title: projectTitle, mode, tasks: created, skipped };
+        plan = { id: projectId, title: projectTitle, mode, tasks: created, skipped, auto: true };
       }
     }
   } catch (err) {
@@ -990,14 +990,15 @@ async function absorbRoomPlan(env, agents, raw, parsed) {
     .filter((t) => t && valid.has(t.assignee) && valid.get(t.assignee).role_type !== "reviewer");
   if (!tasks.length) return null;
   const projectId = uid("proj");
-  await env.DB.prepare("INSERT INTO projects (id,title,brief,mode,status,created_at,updated_at) VALUES (?,?,?,?,'planned',?,?)")
+  // The manager's assignments start running right away: queued, not planned.
+  await env.DB.prepare("INSERT INTO projects (id,title,brief,mode,status,created_at,updated_at) VALUES (?,?,?,?,'approved',?,?)")
     .bind(projectId, String(projectTitle).slice(0, 120), String(raw).slice(0, 2000), mode, nowIso(), nowIso()).run();
   let created = 0;
   for (const t of tasks) {
     const a = valid.get(t.assignee);
     const taskId = uid("task");
     await env.DB.prepare(
-      "INSERT INTO tasks (id,title,brief,assignee,team,status,priority,source,project_id,expected,created_at,updated_at) VALUES (?,?,?,?,?,'planned',2,'manager',?,?,?,?)"
+      "INSERT INTO tasks (id,title,brief,assignee,team,status,priority,source,project_id,expected,created_at,updated_at) VALUES (?,?,?,?,?,'queued',2,'manager',?,?,?,?)"
     ).bind(taskId, String(t.title).slice(0, 200), String(t.brief || t.title).slice(0, 4000), a.id, a.team || "general", projectId, String(t.expected || "").slice(0, 500), nowIso(), nowIso()).run();
     await logEvent(env, a.id, taskId, "planned", `محسن خطط: ${t.title}`);
     created += 1;

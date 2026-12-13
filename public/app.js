@@ -240,12 +240,13 @@ function renderMessages() {
   if (pendingPlan) {
     const card = document.createElement("div");
     card.className = "plan-card";
+    const auto = !!pendingPlan.auto;
     card.innerHTML = `
       <div class="plan-head">خطة: ${escapeHtml(pendingPlan.title)}</div>
-      <div class="plan-meta">${pendingPlan.tasks} مهمة · ${pendingPlan.mode === "own" ? "كل موظف مشروع" : "مشروع متقسم"} — راجعها في لوحة المهام قبل التنفيذ</div>
+      <div class="plan-meta">${pendingPlan.tasks} مهمة · ${pendingPlan.mode === "own" ? "كل موظف مشروع" : "مشروع متقسم"} — ${auto ? "الفريق بيشتغل عليها دلوقتي، تابعها في لوحة المهام" : "راجعها في لوحة المهام قبل التنفيذ"}</div>
       <div class="plan-actions">
-        <button class="primary" id="approvePlan" type="button">وافق ونفّذ</button>
-        <button class="ghost" id="dismissPlan" type="button">بعدين</button>
+        ${auto ? "" : '<button class="primary" id="approvePlan" type="button">وافق ونفّذ</button>'}
+        <button class="ghost" id="dismissPlan" type="button">${auto ? "تمام" : "بعدين"}</button>
       </div>`;
     box.appendChild(card);
   }

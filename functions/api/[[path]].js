@@ -503,7 +503,8 @@ async function chat(env, request) {
     model = `${out.provider}/${out.model}`;
     const parsed = extractJson(out.text);
     if (!parsed || typeof parsed.reply !== "string") {
-      reply = out.text.slice(0, 1200);
+      // Never post a raw payload: fall back to plain conversational text.
+      reply = cleanRoomText(out.text) || "تمام، شفت رسالتك.";
     } else {
       reply = parsed.reply;
       const valid = new Map(agents.map((a) => [a.id, a]));

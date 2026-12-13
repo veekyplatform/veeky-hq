@@ -31,9 +31,23 @@ function applyManagerName() {
   }
 }
 
+/* The only voice in the app: Gemini TTS (Charon) played by /api/tts when the user
+   presses the hear button. No browser speech, and nothing plays on its own. */
+let currentAudio = null;
+
+function stopTts() {
+  if (currentAudio) {
+    try { currentAudio.pause(); } catch {}
+    currentAudio = null;
+  }
+}
+
 async function playTts(text, btn) {
-  const label = btn ? btn.textContent : "";
+  const label = btn ? btn.dataset.label || btn.textContent : "";
+  if (btn) btn.dataset.label = label;
+  stopTts();
   if (btn) { btn.disabled = true; btn.textContent = "…"; }
+  let audio = null;
   try {
     const res = await fetch("/api/tts", {
       method: "POST",
@@ -43,14 +57,22 @@ async function playTts(text, btn) {
     });
     if (!res.ok) throw new Error("tts " + res.status);
     const url = URL.createObjectURL(await res.blob());
-    const audio = new Audio(url);
+    audio = new Audio(url);
     audio.onended = () => URL.revokeObjectURL(url);
+    currentAudio = audio;
     await audio.play();
   } catch {
-    speak(text);
+    if (audio) { try { audio.pause(); } catch {} }
+    currentAudio = null;
+    if (btn) {
+      btn.textContent = "الصوت مش متاح";
+      setTimeout(() => { btn.textContent = label; }, 1800);
+      return;
+    }
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (btn) btn.disabled = false;
   }
+  if (btn) btn.textContent = label;
 }
 
 /* ------------------------------ api helpers ------------------------------ */
@@ -264,7 +286,6 @@ async function sendChat(text) {
   try {
     const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
     if (!r.data.ok) throw new Error(r.data.error || "failed");
-    if (r.data.reply) speak(r.data.reply);
     if (r.data.plan) pendingPlan = r.data.plan;
   } catch (err) {
     state.messages.push({ id: "err", role: "manager", content: "مش قادر أبعت دلوقتي: " + err.message, model: "error" });
@@ -335,24 +356,6 @@ function stopRec() {
   recording = false;
   $("btnMic").classList.remove("rec");
   setTimeout(() => ($("voiceNote").textContent = ""), 1500);
-}
-
-let voicesReady = false;
-function speak(text) {
-  if (!("speechSynthesis" in window)) return;
-  const clean = String(text).replace(/[*#`_>]/g, "").slice(0, 400);
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = "ar-EG";
-  const voices = speechSynthesis.getVoices();
-  const ar = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("ar"));
-  if (ar) u.voice = ar;
-  u.rate = 1.02;
-  u.pitch = 0.98;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
-}
-if ("speechSynthesis" in window) {
-  speechSynthesis.onvoiceschanged = () => (voicesReady = true);
 }
 
 /* ------------------------------ chat log copy ---------------------------- */

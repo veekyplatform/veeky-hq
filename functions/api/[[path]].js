@@ -950,13 +950,23 @@ async function roomDelete(env, path) {
   return json({ ok: true, deleted: (del.meta && del.meta.changes) || 0 });
 }
 
+// Turns whatever a model said into plain conversational text. Structured payloads
+// ({reply, project, tasks}) never reach a bubble: we take "reply" and nothing else.
 function cleanRoomText(raw) {
   const text = String(raw || "").trim();
   if (!text) return "";
   if (!/^[\[{]/.test(text)) return text;
   const parsed = extractJson(text);
   if (parsed && typeof parsed.reply === "string" && parsed.reply.trim()) return parsed.reply.trim();
-  return text.replace(/[{}"\[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 900);
+  const m = text.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (m && m[1].trim()) return m[1].replace(/\\n/g, " ").replace(/\\"/g, '"').replace(/\\/g, "").trim();
+  return text
+    .replace(/```[a-z]*|```/gi, " ")
+    .replace(/[{}"\[\]]/g, " ")
+    .replace(/\b(reply|project|mode|tasks|assignee|title|expected|brief|split|own)\b\s*:?/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 900);
 }
 
 async function absorbRoomPlan(env, agents, raw, parsed) {
@@ -1023,43 +1033,42 @@ async function roomPost(env, request) {
   ).all()).results || [];
   const transcript = history.reverse().map((m) => `${m.author_name}: ${String(m.body || "").slice(0, 400)}`).join("\n");
 
+  const company = await companyName(env);
   const replies = [];
   const errors = [];
   for (const a of targets) {
-    const system =
-      `أنت ${a.name}، ${a.role || "موظف"} في شركة Veeky HQ. بتتكلم في غرفة الشركة العامة مع الفريق.` +
-      (a.persona ? ` شخصيتك: ${a.persona}.` : "") +
-      (a.memory ? ` حاجات متذكرها: ${a.memory}.` : "") +
-      ` رد بالعامية المصرية، من غير مقدمات ولا تكرار لكلام اللي قبلك، في ٣ لـ ٦ سطور بحد أقصى. متكلمش باسم أي حد تاني.`;
-    const userMsg = `آخر رسايل الغرفة:\n${transcript}\n\nالرسالة الجديدة من ${authorName}: ${body}\n\nاكتب ردك انت بس (${a.name}).`;
+    const isPlanner = a.role_type === "coordinator";
+    const system = isPlanner
+      ? managerSystem(company, agents, a.name) +
+        `\n\nانت دلوقتي بتتكلم في غرفة الشركة العامة، فخلي "reply" قصير (١-٣ سطور) بالعامية المصرية. لو الرسالة مش طلب شغل ينفذه الفريق، خلي "tasks" فاضية ورد في "reply" بس.`
+      : `أنت ${a.name}، ${a.role || "موظف"} في شركة Veeky HQ. بتتكلم في غرفة الشركة العامة مع الفريق.` +
+        (a.persona ? ` شخصيتك: ${a.persona}.` : "") +
+        (a.memory ? ` حاجات متذكرها: ${a.memory}.` : "") +
+        ` رد بالعامية المصرية، من غير مقدمات ولا تكرار لكلام اللي قبلك، في ٣ لـ ٦ سطور بحد أقصى. متكلمش باسم أي حد تاني.`;
+    const userMsg = `آخر رسايل الغرفة:\n${transcript}\n\nالرسالة الجديدة من ${authorName}: ${body}\n\n` +
+      (isPlanner ? "حوّل طلبه لخطة ووزّع المهام على الفريق." : `اكتب ردك انت بس (${a.name}).`);
+    const callOpts = {
+      system,
+      messages: [{ role: "user", content: userMsg }],
+      maxTokens: isPlanner ? 1600 : ROOM_MAX_TOKENS,
+      jsonMode: isPlanner,
+    };
     let text = "";
     try {
-      text = await providerCall(env, a.provider, a.model, {
-        system,
-        messages: [{ role: "user", content: userMsg }],
-        maxTokens: ROOM_MAX_TOKENS,
-      });
+      text = await providerCall(env, a.provider, a.model, callOpts);
     } catch (err) {
       errors.push({ agent: a.name, error: String(err && err.message ? err.message : err) });
       for (const alt of PROVIDER_FALLBACK_MODEL[a.provider] || []) {
         if (text) break;
         try {
-          text = await providerCall(env, a.provider, alt, {
-            system,
-            messages: [{ role: "user", content: userMsg }],
-            maxTokens: ROOM_MAX_TOKENS,
-          });
+          text = await providerCall(env, a.provider, alt, callOpts);
         } catch (errAlt) {
           errors.push({ agent: a.name + " (" + alt + ")", error: String(errAlt && errAlt.message ? errAlt.message : errAlt) });
         }
       }
       try {
         if (text) throw new Error("skip");
-        text = await providerCall(env, "aihorde", "anonymous", {
-          system,
-          messages: [{ role: "user", content: userMsg }],
-          maxTokens: ROOM_MAX_TOKENS,
-        });
+        text = await providerCall(env, "aihorde", "anonymous", callOpts);
       } catch (err2) {
         if (String(err2 && err2.message) !== "skip") {
           errors.push({ agent: a.name + " (aihorde fallback)", error: String(err2 && err2.message ? err2.message : err2) });
@@ -1067,16 +1076,18 @@ async function roomPost(env, request) {
       }
       if (!text) continue;
     }
-    const cleanBody = cleanRoomText(text);
-    if (a.role_type === "coordinator" || /^[\[{]/.test(String(text || "").trim())) {
-      const parsed = extractJson(text);
-      if (parsed && Array.isArray(parsed.tasks)) await absorbRoomPlan(env, agents, text, parsed).catch(() => {});
+    const looksStructured = isPlanner || /^[\[{]/.test(String(text || "").trim());
+    const parsed = looksStructured ? extractJson(text) : null;
+    const cleanBody = cleanRoomText(text) || "تمام، شفت رسالتك.";
+    let plan = null;
+    if (parsed && Array.isArray(parsed.tasks)) {
+      plan = await absorbRoomPlan(env, agents, text, parsed).catch(() => null);
     }
     const rid = "rm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     await env.DB.prepare(
       "INSERT INTO room_messages (id,author_id,author_name,author_color,provider,role,body,parent_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)"
     ).bind(rid, a.id, a.name, a.color || "#7aa2ff", a.provider || "", "employee", cleanBody, id, nowIso()).run();
-    replies.push({ id: rid, agent: a.name, body: cleanBody });
+    replies.push({ id: rid, agent: a.name, body: cleanBody, plan });
     await bumpUsage(env, a.provider || "", a.model || "").catch(() => {});
   }
 

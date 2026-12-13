@@ -1,0 +1,14 @@
+# Veeky HQ — Cloudflare Pages + Pages Functions + D1
+# Own account: 06da56747f6d5aec352fb8c262ef4e25 (veeky.platform@gmail.com)
+name = "veeky-hq"
+pages_build_output_dir = "public"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "veeky-hq"
+database_id = "0a1b510c-b93b-47c8-8834-eb974621a33b"
+
+[vars]
+COMPANY_NAME = "Veeky HQ"

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Veeky HQ — مقر الشركة</title>
+<meta name="description" content="مقر شركة وكلاء ذكاء اصطناعي: مدير بيوزّع الشغل على موظفين بينتجوا شغل حقيقي." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1119'/%3E%3Cpath d='M16 5l9 5v12l-9 5-9-5V10z' fill='none' stroke='%233ee0c8' stroke-width='2'/%3E%3Cpath d='M7 10l9 5 9-5M16 15v12' stroke='%233ee0c8' stroke-width='1.5' fill='none'/%3E%3C/svg%3E" />
+</head>
+<body>
+
+<!-- ============================ gate ============================ -->
+<div id="gate" class="gate hidden">
+  <div class="gate-card">
+    <div class="gate-logo">
+      <svg viewBox="0 0 32 32" width="34" height="34"><path d="M16 4l10 5.6v13L16 28 6 22.6v-13z" fill="none" stroke="#3ee0c8" stroke-width="1.8"/><path d="M6 9.6l10 5.6 10-5.6M16 15.2V28" stroke="#3ee0c8" stroke-width="1.2" fill="none"/></svg>
+    </div>
+    <h1 id="gateTitle">Veeky HQ</h1>
+    <p id="gateSub">المقر مقفول. اكتب كلمة سر الفريق.</p>
+    <form id="gateForm" autocomplete="off">
+      <input id="gatePassword" type="password" placeholder="كلمة السر" minlength="6" required />
+      <input id="gatePassword2" type="password" placeholder="تأكيد كلمة السر" minlength="6" class="hidden" />
+      <button type="submit" id="gateBtn">افتح المقر</button>
+    </form>
+    <p id="gateError" class="gate-error"></p>
+    <p class="gate-note">كلمة سر واحدة للفريق. تتغير من الإعدادات في أي وقت.</p>
+  </div>
+</div>
+
+<!-- ============================ app ============================ -->
+<div id="app" class="app hidden">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="26" height="26"><path d="M16 4l10 5.6v13L16 28 6 22.6v-13z" fill="none" stroke="#3ee0c8" stroke-width="1.8"/><path d="M6 9.6l10 5.6 10-5.6M16 15.2V28" stroke="#3ee0c8" stroke-width="1.2" fill="none"/></svg>
+      <div class="brand-text">
+        <strong id="brandName">Veeky HQ</strong>
+        <span>مقر الشركة</span>
+      </div>
+    </div>
+
+    <div class="stats" id="stats">
+      <div class="stat"><b id="statWorking">0</b><span>شغال</span></div>
+      <div class="stat"><b id="statQueued">0</b><span>مستني</span></div>
+      <div class="stat"><b id="statDone">0</b><span>خلّص</span></div>
+      <div class="stat"><b id="statCalls">0</b><span>نداء النهاردة</span></div>
+      <div class="stat"><b id="statErrors">0</b><span>أخطاء ١٥ د</span></div>
+      <div class="stat live"><b id="statLive">●</b><span id="statLiveText">متصل</span></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="ghost" id="btnRoom" type="button">الغرفة</button>
+      <button class="ghost" id="btnReports" type="button">التقارير</button>
+      <button class="ghost" id="btnSettings" type="button">إعدادات</button>
+      <button class="ghost danger" id="btnLock" type="button" title="اقفل المقر">قفل</button>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- ---------------------- office stage ---------------------- -->
+    <section class="stage" id="stage">
+      <svg id="office" viewBox="10 0 1090 650" preserveAspectRatio="xMidYMid meet" aria-label="مقر Veeky HQ"></svg>
+      <div class="stage-hint" id="stageHint">دوس على أي مكتب تشوف اللي بيعمله</div>
+      <div class="ticker" id="ticker"></div>
+      <div class="mobile-team" id="mobileTeam"></div>
+    </section>
+
+    <div class="side">
+
+    <!-- ---------------------- chat ---------------------- -->
+    <aside class="panel chat" id="chatPanel">
+      <div class="panel-head">
+        <div class="manager-chip"><span class="dot"></span> جون — المدير</div>
+        <div class="panel-head-actions">
+          <button class="icon-btn" id="btnLog" type="button" title="انسخ المحادثة كلها">السجل</button>
+        </div>
+      </div>
+      <div class="messages" id="messages"></div>
+      <div class="composer">
+        <button class="mic" id="btnMic" type="button" title="اتكلم">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3z" fill="currentColor"/><path d="M5 11a7 7 0 0014 0M12 18v3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+        </button>
+        <textarea id="chatInput" rows="1" placeholder="اكتب لجون… أو دوس المايك واتكلم"></textarea>
+        <button class="send" id="btnSend" type="button">ابعت</button>
+      </div>
+      <div class="voice-note" id="voiceNote"></div>
+    </aside>
+
+    <!-- ---------------------- tasks ---------------------- -->
+    <aside class="panel tasks" id="tasksPanel">
+      <div class="panel-head">
+        <div class="tabs" id="taskTabs">
+          <button class="tab active" data-filter="all" type="button">الكل</button>
+          <button class="tab" data-filter="working" type="button">شغال</button>
+          <button class="tab" data-filter="queued" type="button">مستني</button>
+          <button class="tab" data-filter="done" type="button">خلّص</button>
+          <button class="tab" data-filter="needs" type="button">محتاجة موظف</button>
+          <button class="tab" data-filter="failed" type="button">فشلت</button>
+        </div>
+      </div>
+
+      <form class="add-task" id="addTaskForm">
+        <input id="taskTitle" placeholder="مهمة جديدة…" required />
+        <select id="taskAssignee"></select>
+        <button type="submit">وزّع</button>
+      </form>
+
+      <div class="task-list" id="taskList"></div>
+
+      <div class="reports hidden" id="reportsBox">
+        <h3>التقارير</h3>
+        <div id="reportsBody"></div>
+      </div>
+    </aside>
+    </div>
+  </main>
+
+  <!-- mobile panel switcher -->
+  <nav class="mobile-tabs" id="mobileTabs">
+    <button class="active" data-panel="stage" type="button">المكتب</button>
+    <button data-panel="chat" type="button">جون</button>
+    <button data-panel="tasks" type="button">المهام</button>
+    <button data-panel="room" type="button">الغرفة</button>
+  </nav>
+
+  <!-- ---------------------- room (additive overlay) ---------------------- -->
+  <section class="room-panel" id="roomPanel" aria-label="غرفة الشركة">
+    <header class="room-top">
+      <div class="room-title">
+        <strong>الغرفة</strong>
+        <span class="room-leader"><span class="dot"></span><b id="roomLeader">محسن</b> — القائد</span>
+      </div>
+      <div class="room-me">أنت الآن: <b id="roomMe">إسلام</b></div>
+      <div class="room-tools">
+        <select id="roomIdentity" aria-label="اختار هويتك"></select>
+        <button class="ghost" id="roomClose" type="button">اقفل</button>
+      </div>
+    </header>
+    <div class="room-list" id="roomList"></div>
+    <div class="room-composer">
+      <div class="room-hints">@all ينادي الكل · @اسم ينادي موظف · أقصى ٣ منشن في الرسالة</div>
+      <div class="room-reply-chip hidden" id="roomReplyChip"></div>
+      <div class="room-row">
+        <textarea id="roomInput" rows="1" placeholder="اكتب في الغرفة…"></textarea>
+        <button class="send" id="roomSend" type="button">ابعت</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ---------------------- agent card ---------------------- -->
+<div class="sheet-backdrop hidden" id="sheetBackdrop"></div>
+<div class="sheet hidden" id="sheet">
+  <button class="sheet-close" id="sheetClose" type="button">×</button>
+  <div id="sheetBody"></div>
+</div>
+
+<!-- ---------------------- settings ---------------------- -->
+<div class="sheet-backdrop hidden" id="settingsBackdrop"></div>
+<div class="sheet settings-sheet hidden" id="settingsSheet">
+  <button class="sheet-close" id="settingsClose" type="button">×</button>
+  <h2>إعدادات المقر</h2>
+  <label class="field"><span>اسم الشركة</span><input id="setCompanyName" /></label>
+  <label class="field"><span>كلمة سر الفريق الجديدة (اختياري)</span><input id="setPassword" type="password" placeholder="6 حروف على الأقل" /></label>
+  <button class="primary" id="btnSaveSettings" type="button">احفظ</button>
+
+  <h3>الفريق</h3>
+  <p class="muted">كل موظف هوية ثابتة بمزوده وموديله وذاكرته. تقدر تضيف أو تعدل أو تحذف أي موظف — ومخرجاته القديمة بتفضل محفوظة.</p>
+  <button class="primary" id="newAgent" type="button">＋ موظف جديد</button>
+  <div id="agentAdmin" class="probe"></div>
+
+  <h3>الموديلات المجانية</h3>
+  <p class="muted">الموظفين بيشتغلوا على موديلات مجانية بس. الترتيب: Gemini من Google AI Studio، وبعده Groq. المفاتيح على السيرفر مش في الصفحة.</p>
+  <button class="ghost" id="btnProbeModels" type="button">افحص الموديلات</button>
+  <div id="modelProbe" class="probe"></div>
+
+  <h3>استهلاك النهاردة</h3>
+  <div id="usageBox" class="probe"></div>
+</div>
+
+<script type="module" src="/office.js"></script>
+<script type="module" src="/app.js"></script>
+<script type="module" src="/room.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# How this tree was recovered
+
+The working copy of this project was lost with an agent sandbox. This tree was
+rebuilt on 2026-12-13 from the two copies that could not lie:
+
+1. `public/` — downloaded byte-for-byte from the live deployment
+   (https://veeky-hq-57q.pages.dev). All five assets match the live bytes
+   (sha256 compared over HTTP).
+2. `functions/api/[[path]].js` — rebuilt by replaying the original session's
+   file writes, edits and patch scripts in order.
+
+## Verification done
+
+- `node --check` passes.
+- Ran locally against a seeded copy of the real D1 (same schema, same rows):
+  `GET /api/state` returns JSON byte-identical to production (31,374 bytes),
+  `GET /api/room` byte-identical (22,524 bytes), `GET /api/agents|tasks|settings|projects`
+  return the same 404 as production, and unauthenticated `/api/state` returns
+  `{"ok":false,"needLogin":true,"setupRequired":false}` exactly as production does.
+- Deployed to a preview branch (`recover-20261213`): every static asset and the
+  unknown-path fallback are byte-identical to production.
+
+## Not verified
+
+- Write paths (posting to the room, creating and executing tasks, provider calls)
+  were not exercised against a real provider key, because preview deployments
+  carry no secrets. They run the same code as production.
+- `schema_current.sql` is a dump of the live schema, not the migration history.

@@ -1248,7 +1248,8 @@ function cleanRoomText(raw) {
   return text
     .replace(/```[a-z]*|```/gi, " ")
     .replace(/[{}"\[\]]/g, " ")
-    .replace(/\b(reply|project|mode|tasks|assignee|title|expected|brief|split|own)\b\s*:?/gi, " ")
+    .replace(/\b(reply|proposal|delivery|project|mode|tasks|assignee|title|expected|brief|split|own)\b\s*:?/gi, " ")
+    .replace(/^\s*[a-z_]+\s*:\s*/i, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 900);

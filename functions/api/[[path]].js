@@ -950,6 +950,37 @@ async function roomDelete(env, path) {
   return json({ ok: true, deleted: (del.meta && del.meta.changes) || 0 });
 }
 
+function cleanRoomText(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  if (!/^[\[{]/.test(text)) return text;
+  const parsed = extractJson(text);
+  if (parsed && typeof parsed.reply === "string" && parsed.reply.trim()) return parsed.reply.trim();
+  return text.replace(/[{}"\[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 900);
+}
+
+async function absorbRoomPlan(env, agents, raw, parsed) {
+  const valid = new Map(agents.map((a) => [a.id, a]));
+  const projectTitle = (parsed.project && parsed.project.title) || String(raw).slice(0, 60);
+  const mode = (parsed.project && parsed.project.mode) === "own" ? "own" : "split";
+  const tasks = (parsed.tasks || []).filter((t) => t && t.title && valid.has(t.assignee) && valid.get(t.assignee).role_type !== "reviewer");
+  if (!tasks.length) return null;
+  const projectId = uid("proj");
+  await env.DB.prepare("INSERT INTO projects (id,title,brief,mode,status,created_at,updated_at) VALUES (?,?,?,?,'planned',?,?)")
+    .bind(projectId, String(projectTitle).slice(0, 120), String(raw).slice(0, 2000), mode, nowIso(), nowIso()).run();
+  let created = 0;
+  for (const t of tasks) {
+    const a = valid.get(t.assignee);
+    const taskId = uid("task");
+    await env.DB.prepare(
+      "INSERT INTO tasks (id,title,brief,assignee,team,status,priority,source,project_id,expected,created_at,updated_at) VALUES (?,?,?,?,?,'planned',2,'manager',?,?,?,?)"
+    ).bind(taskId, String(t.title).slice(0, 200), String(t.brief || t.title).slice(0, 4000), a.id, a.team, projectId, String(t.expected || "").slice(0, 500), nowIso(), nowIso()).run();
+    await logEvent(env, a.id, taskId, "planned", `محسن خطط: ${t.title}`);
+    created += 1;
+  }
+  return { id: projectId, tasks: created };
+}
+
 async function roomPost(env, request) {
   await ensureRoom(env);
   const b = await request.json().catch(() => ({}));
@@ -1036,11 +1067,16 @@ async function roomPost(env, request) {
       }
       if (!text) continue;
     }
+    const body = cleanRoomText(text);
+    if (a.role_type === "coordinator" || /^[\[{]/.test(String(text || "").trim())) {
+      const parsed = extractJson(text);
+      if (parsed && Array.isArray(parsed.tasks)) await absorbRoomPlan(env, agents, text, parsed).catch(() => {});
+    }
     const rid = "rm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     await env.DB.prepare(
       "INSERT INTO room_messages (id,author_id,author_name,author_color,provider,role,body,parent_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)"
-    ).bind(rid, a.id, a.name, a.color || "#7aa2ff", a.provider || "", "employee", text, id, nowIso()).run();
-    replies.push({ id: rid, agent: a.name, body: text });
+    ).bind(rid, a.id, a.name, a.color || "#7aa2ff", a.provider || "", "employee", body, id, nowIso()).run();
+    replies.push({ id: rid, agent: a.name, body });
     await bumpUsage(env, a.provider || "", a.model || "").catch(() => {});
   }
 

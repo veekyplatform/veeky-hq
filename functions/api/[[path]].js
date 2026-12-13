@@ -1033,7 +1033,7 @@ async function roomPost(env, request) {
           errors.push({ agent: a.name + " (aihorde fallback)", error: String(err2 && err2.message ? err2.message : err2) });
         }
       }
-      continue;
+      if (!text) continue;
     }
     const rid = "rm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     await env.DB.prepare(

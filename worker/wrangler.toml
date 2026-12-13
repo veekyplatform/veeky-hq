@@ -1,0 +1,11 @@
+name = "veeky-hq-cron"
+main = "index.js"
+compatibility_date = "2025-11-01"
+
+# One cheap tick every 5 minutes. It only reads the database; a model is called
+# only when there is queued work, a project to assemble, or an allowed idle idea.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+TARGET = "https://veeky-hq-57q.pages.dev"

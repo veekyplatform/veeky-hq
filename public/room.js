@@ -10,6 +10,7 @@ const R = {
   timer: null,
   scrollStick: true,
   lastId: null,
+  suggested: new Set(),
 };
 
 const $r = (id) => document.getElementById(id);
@@ -130,6 +131,11 @@ function renderRoom() {
       </div>
       ${parent ? `<div class="rm-reply">رد على ${esc(parent.author_name)}</div>` : ""}
       <div class="rm-body">${esc(m.body)}</div>
+      ${m.proposal_id && R.suggested.has(m.proposal_id) ? `<div class="rm-proposal">اقتراح من المدير — تنفذه؟</div>
+      <div class="rm-actions proposal">
+        <button type="button" class="primary" data-act="accept" data-pid="${esc(m.proposal_id)}">يلا نعملها</button>
+        <button type="button" data-act="ignore" data-pid="${esc(m.proposal_id)}">بلاش</button>
+      </div>` : ""}
       <div class="rm-actions">
         <button type="button" data-act="reply">رد</button>
         <button type="button" data-act="delete" class="danger">حذف</button>
@@ -163,7 +169,23 @@ async function loadRoom() {
   if (r.status === 401) return;
   if (r.data && r.data.ok) {
     R.messages = r.data.messages || [];
+    const p = await rApi("/api/proposals");
+    R.suggested = new Set(((p.data && p.data.proposals) || []).map((x) => x.id));
     renderRoom();
+  }
+}
+
+// An unprompted idea from the manager: he asks, the user answers. Nothing runs until then.
+async function decideProposal(id, action, btn) {
+  if (!id) return;
+  if (btn) { btn.disabled = true; btn.textContent = "…"; }
+  const r = await rApi("/api/proposals/" + encodeURIComponent(id) + "/" + action, { method: "POST" });
+  if (r.data && r.data.ok) {
+    R.suggested.delete(id);
+    await loadRoom();
+  } else if (btn) {
+    btn.disabled = false;
+    btn.textContent = action === "accept" ? "يلا نعملها" : "بلاش";
   }
 }
 
@@ -305,6 +327,10 @@ function wire() {
       const bubble = btn.closest(".rm-bubble");
       if (!bubble) return;
       const id = bubble.dataset.id;
+      if (btn.dataset.act === "accept" || btn.dataset.act === "ignore") {
+        decideProposal(btn.dataset.pid, btn.dataset.act, btn);
+        return;
+      }
       if (btn.dataset.act === "delete") {
         deleteMessage(id);
       } else {

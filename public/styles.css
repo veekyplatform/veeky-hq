@@ -695,3 +695,8 @@ body.room-open{overflow:hidden;}
   border:1px solid #1d4a45;border-radius:999px;padding:4px 10px;cursor:pointer;line-height:1.4;}
 #roomPanel .room-new-chip:hover{background:#12202f;}
 #roomPanel .room-new-chip.hidden{display:none;}
+
+/* room: a suggestion from the manager (nothing runs until the user answers) */
+.rm-proposal { margin: 6px 0 2px; font-size: 11px; color: #ffb454; letter-spacing: .2px; }
+.rm-actions.proposal { gap: 8px; margin-bottom: 4px; }
+.rm-actions.proposal button.primary { background: #3ee0c8; color: #06231f; border-color: transparent; font-weight: 700; }

@@ -30,6 +30,8 @@ export async function onRequest(context) {
     if (path === "/api/auth/login" && method === "POST") return await login(env, request);
     if (path === "/api/auth/logout" && method === "POST") return logout();
 
+    if (path === "/api/cron" && method === "POST") return await cronRun(env, request);
+
     const session = await requireSession(env, request);
     if (!session) {
       return json({ ok: false, needLogin: true, setupRequired: !(await gateRecord(env)) }, 401);
@@ -52,6 +54,9 @@ export async function onRequest(context) {
     if (path.startsWith("/api/room/") && method === "DELETE") return await roomDelete(env, path);
     if (path === "/api/tts" && method === "POST") return await tts(env, request);
     if (path === "/api/image" && method === "POST") return await imageGen(env, request);
+    if (path === "/api/proposals" && method === "GET") return await listProposals(env);
+    if (path.startsWith("/api/proposals/") && method === "POST") return await proposalAction(env, request, path);
+    if (path.startsWith("/api/deliverables/") && method === "GET") return await deliverable(env, path);
 
     return json({ ok: false, error: "not found" }, 404);
   } catch (err) {
@@ -738,6 +743,269 @@ ${String(text).slice(0, 9000)}
   return { verdict, reason, provider: out.provider, model: out.model };
 }
 
+/* ------------------------------ the 24/7 loop ------------------------------ */
+/*
+  Driven by a tiny separate Worker on a cron (see worker/). Every tick is cheap:
+  one D1 read. A model is only called when there is queued work, when a finished
+  project needs assembling, or when the office has been idle long enough to be
+  allowed one unprompted idea.
+*/
+
+const CRON_MAX_TASKS = 2;        // queued tasks one tick may run
+const IDEA_INTERVAL_MIN = 180;   // at most one unprompted idea every 3 hours
+const IDEA_QUIET_FROM = 3;       // Cairo hours with no unprompted ideas
+const IDEA_QUIET_TO = 6;
+const DELIVERY_MAX_CHARS = 1900;
+
+async function ensureLoopTables(env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS proposals (
+      id TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      plan TEXT,
+      status TEXT DEFAULT 'suggested',
+      created_at TEXT DEFAULT (datetime('now')),
+      decided_at TEXT
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS deliverables (
+      id TEXT PRIMARY KEY,
+      project_id TEXT,
+      title TEXT,
+      content TEXT,
+      model TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    )`
+  ).run();
+}
+
+function cairoHour() {
+  return (new Date().getUTCHours() + 2) % 24;
+}
+
+async function getSetting(env, key) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(key).first();
+  return row ? row.value : null;
+}
+
+async function setSetting(env, key, value) {
+  await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)").bind(key, String(value)).run();
+}
+
+async function insertRoomMessage(env, { authorId, authorName, color, provider, body, proposalId }) {
+  const id = "rm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  await env.DB.prepare(
+    "INSERT INTO room_messages (id,author_id,author_name,author_color,provider,role,body,parent_id,proposal_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)"
+  ).bind(id, authorId, authorName, color || "#7aa2ff", provider || "", "employee", String(body).slice(0, 4000), null, proposalId || null, nowIso()).run();
+  return id;
+}
+
+async function cronRun(env, request) {
+  const key = env.CRON_KEY;
+  const got = request.headers.get("x-veeky-cron") || "";
+  if (!key || got !== key) return json({ ok: false, error: "unauthorized" }, 401);
+
+  await ensureRoom(env);
+  await ensureLoopTables(env);
+  const out = { ok: true, at: nowIso(), ran: [], assembled: [], proposed: null };
+
+  const queued = (await env.DB.prepare(
+    "SELECT id FROM tasks WHERE status='queued' AND assignee IS NOT NULL ORDER BY priority ASC, created_at ASC LIMIT ?"
+  ).bind(CRON_MAX_TASKS).all()).results || [];
+  for (const t of queued) {
+    try {
+      const r = await executeTask(env, t.id);
+      out.ran.push({ id: t.id, status: r && r.status, skipped: !!(r && r.skipped) });
+    } catch (err) {
+      out.ran.push({ id: t.id, error: String(err && err.message ? err.message : err).slice(0, 140) });
+    }
+  }
+
+  out.assembled = await assembleProjects(env);
+  out.proposed = await maybePropose(env);
+  return json(out);
+}
+
+// Every task of a project is finished: the manager collects the pieces, builds one
+// project and hands it over in the room.
+async function assembleProjects(env) {
+  const done = [];
+  const manager = await env.DB.prepare("SELECT * FROM agents WHERE id='john'").first();
+  if (!manager) return done;
+  const projects = (await env.DB.prepare(
+    "SELECT * FROM projects WHERE status IN ('approved','delivering') ORDER BY created_at ASC LIMIT 3"
+  ).all()).results || [];
+
+  for (const p of projects) {
+    const tasks = (await env.DB.prepare("SELECT id,title,status,assignee FROM tasks WHERE project_id=?").bind(p.id).all()).results || [];
+    if (!tasks.length) continue;
+    if (tasks.some((t) => ["queued", "working", "planned"].includes(t.status))) continue;
+
+    const already = await env.DB.prepare("SELECT id FROM deliverables WHERE project_id=?").bind(p.id).first();
+    if (already) {
+      await env.DB.prepare("UPDATE projects SET status='delivered', updated_at=? WHERE id=?").bind(nowIso(), p.id).run();
+      continue;
+    }
+
+    const pieces = [];
+    for (const t of tasks) {
+      const art = await env.DB.prepare("SELECT content FROM artifacts WHERE task_id=? ORDER BY created_at DESC LIMIT 1").bind(t.id).first();
+      if (!art || !art.content) continue;
+      const ag = await env.DB.prepare("SELECT name FROM agents WHERE id=?").bind(t.assignee).first();
+      pieces.push({ title: t.title, who: (ag && ag.name) || t.assignee || "", body: String(art.content) });
+    }
+    if (!pieces.length) continue;
+
+    const company = await companyName(env);
+    const mgrName = await managerName(env);
+    const system = `أنت ${mgrName}، مدير ${company}. عندك شغل خلص من الفريق تحت إيدك. مهمتك تجمعه في مشروع واحد متكامل وتسلمه للمستخدم في الغرفة العامة.
+قواعد: استخدم شغل الموظفين زي ما هو أو بترتيب وربط بسيط، ما تخترعش محتوى جديد مكانه. ابدأ بجملة تسليم قصيرة، وبعدها المشروع منظم بعناوين. اكتب بالعامية المصرية في التسليم وبالعربية الواضحة في المحتوى.
+رجع JSON فقط: {"title":"<اسم المشروع>","delivery":"<التسليم كامل: جملة تسليم + المشروع مرتب>"}`;
+    const user = `المشروع: ${p.title}\n\nالشغل اللي خلص من الفريق:\n\n` +
+      pieces.map((x) => `### ${x.title} — ${x.who}\n${x.body.slice(0, 3500)}`).join("\n\n---\n\n");
+
+    let text = "";
+    let model = "";
+    try {
+      const out = await callAgent(env, manager, { system, messages: [{ role: "user", content: user }], jsonMode: true, maxTokens: 2400 });
+      text = out.text;
+      model = `${out.provider}/${out.model}`;
+    } catch (err) {
+      await logEvent(env, "john", null, "failed", "تجميع المشروع فشل: " + String(err.message).slice(0, 100));
+    }
+
+    let title = p.title;
+    let delivery = "";
+    const parsed = text ? extractJson(text) : null;
+    if (parsed && typeof parsed.delivery === "string" && parsed.delivery.trim()) {
+      delivery = parsed.delivery.trim();
+      if (parsed.title) title = String(parsed.title).slice(0, 120);
+    }
+    if (!delivery) {
+      delivery = `المشروع خلص: ${p.title}\n\n` + pieces.map((x) => `${x.title} — ${x.who}\n${x.body}`).join("\n\n---\n\n");
+    }
+
+    const delivId = uid("deliv");
+    await env.DB.prepare("INSERT INTO deliverables (id,project_id,title,content,model,created_at) VALUES (?,?,?,?,?,?)")
+      .bind(delivId, p.id, title, delivery, model || "assembled", nowIso()).run();
+
+    const roomBody = delivery.length > DELIVERY_MAX_CHARS ? delivery.slice(0, DELIVERY_MAX_CHARS - 1) + "…" : delivery;
+    await insertRoomMessage(env, { authorId: "john", authorName: mgrName, color: "#9fdcff", provider: manager.provider, body: roomBody });
+    await env.DB.prepare("UPDATE projects SET status='delivered', updated_at=? WHERE id=?").bind(nowIso(), p.id).run();
+    await logEvent(env, "john", null, "delivered", `المشروع سلّم: ${title}`.slice(0, 200));
+    await bumpUsage(env, manager.provider || "", manager.model || "").catch(() => {});
+    done.push({ project: p.id, deliverable: delivId, title });
+  }
+  return done;
+}
+
+// Nothing to do: at most one cheap unprompted idea every IDEA_INTERVAL_MIN, and none at night.
+async function maybePropose(env) {
+  const busy = await env.DB.prepare("SELECT count(*) AS n FROM tasks WHERE status IN ('queued','working')").first();
+  if (busy && busy.n) return { skipped: "busy", queued: busy.n };
+  const open = await env.DB.prepare("SELECT id FROM proposals WHERE status='suggested' ORDER BY created_at DESC LIMIT 1").first();
+  if (open) return { skipped: "open_proposal", id: open.id };
+
+  const last = await getSetting(env, "last_idea_at");
+  const lastAt = last ? Date.parse(last) : 0;
+  const waitMs = IDEA_INTERVAL_MIN * 60000;
+  if (Date.now() - lastAt < waitMs) {
+    return { skipped: "interval", next_in_min: Math.max(1, Math.round((waitMs - (Date.now() - lastAt)) / 60000)) };
+  }
+  const hour = cairoHour();
+  if (hour >= IDEA_QUIET_FROM || hour < IDEA_QUIET_TO) return { skipped: "quiet_hours", cairoHour: hour };
+
+  const manager = await env.DB.prepare("SELECT * FROM agents WHERE id='john'").first();
+  if (!manager) return { skipped: "no_manager" };
+  const agents = (await env.DB.prepare(
+    "SELECT id,name,role,role_type,provider,model FROM agents WHERE COALESCE(deleted,0)=0 AND COALESCE(active,1)=1 ORDER BY desk"
+  ).all()).results || [];
+  const roster = agents.filter((a) => a.id !== "john").map((a) => `- ${a.id} (${a.name}) — ${a.role} — ${a.role_type}`).join("\n");
+  const recent = (await env.DB.prepare("SELECT author_name,body FROM room_messages ORDER BY created_at DESC, rowid DESC LIMIT 8").all()).results || [];
+  const finished = (await env.DB.prepare("SELECT title FROM tasks WHERE status='done' ORDER BY updated_at DESC LIMIT 8").all()).results || [];
+  const company = await companyName(env);
+  const mgrName = await managerName(env);
+
+  const system = `أنت ${mgrName}، مدير ${company}. الفريق مشغولش دلوقتي. مهمتك: تقترح فكرة واحدة جديدة باختصار وتستأذن المستخدم قبل أي شغل.
+قواعد: جملة أو جملتين بس: "وصلنا لكذا، وأنا شايف نعمل كذا، إيه رأيك؟". ما تنفذش حاجة، ما تقولش إنها اتعملت، وما تطلبش موافقة على أكتر من فكرة واحدة.
+وزّع المهام المقترحة على الموظفين المناسبين من القائمة (ids بالإنجليزي)، وممكن تسيبها فاضية لو الفكرة مش محتاجة توزيع.
+رجع JSON فقط: {"proposal":"<الجملة اللي تقولها للمستخدم>","project":{"title":"<اسم مقترح>","mode":"split"},"tasks":[{"assignee":"<id>","title":"<مهمة>","expected":"<المخرج>","brief":"<بريف كامل>"}]}`;
+  const user = `الموظفين المتاحين:\n${roster}\n\nآخر اللي اتعمل:\n${finished.map((f) => "- " + f.title).join("\n") || "(لسه مفيش)"}\n\nآخر كلام في الغرفة:\n${recent.reverse().map((m) => `${m.author_name}: ${String(m.body).slice(0, 160)}`).join("\n") || "(فاضية)"}\n\nاقترح الخطوة الجاية.`;
+
+  let text = "";
+  let model = "";
+  try {
+    const out = await callAgent(env, manager, { system, messages: [{ role: "user", content: user }], jsonMode: true, maxTokens: 900 });
+    text = out.text;
+    model = `${out.provider}/${out.model}`;
+  } catch (err) {
+    return { skipped: "model_failed", error: String(err.message).slice(0, 120) };
+  }
+
+  const parsed = extractJson(text);
+  const proposal = (parsed && typeof parsed.proposal === "string" && parsed.proposal.trim()) || cleanRoomText(text);
+  if (!proposal) return { skipped: "empty" };
+  const plan = parsed && Array.isArray(parsed.tasks) ? parsed : { project: { title: "اقتراح", mode: "split" }, tasks: [] };
+  const id = uid("prop");
+  await env.DB.prepare("INSERT INTO proposals (id,text,plan,status,created_at) VALUES (?,?,?,'suggested',?)")
+    .bind(id, proposal.slice(0, 1200), JSON.stringify(plan).slice(0, 8000), nowIso()).run();
+  await insertRoomMessage(env, { authorId: "john", authorName: mgrName, color: "#9fdcff", provider: manager.provider, body: proposal.slice(0, 1200), proposalId: id });
+  await setSetting(env, "last_idea_at", nowIso());
+  await bumpUsage(env, manager.provider || "", manager.model || "").catch(() => {});
+  await logEvent(env, "john", null, "proposed", proposal.slice(0, 200));
+  return { id, model };
+}
+
+async function listProposals(env) {
+  await ensureLoopTables(env);
+  const rows = await env.DB.prepare(
+    "SELECT id,text,status,created_at FROM proposals WHERE status='suggested' ORDER BY created_at DESC LIMIT 5"
+  ).all();
+  return json({ ok: true, proposals: rows.results || [] });
+}
+
+async function proposalAction(env, request, path) {
+  await ensureLoopTables(env);
+  const parts = path.split("/").filter(Boolean); // api, proposals, <id>, <action>
+  const id = parts[2];
+  const action = parts[3] || "";
+  if (!id) return json({ ok: false, error: "no_id" }, 400);
+  const row = await env.DB.prepare("SELECT * FROM proposals WHERE id=?").bind(id).first();
+  if (!row) return json({ ok: false, error: "not_found" }, 404);
+
+  if (action === "ignore") {
+    await env.DB.prepare("UPDATE proposals SET status='ignored', decided_at=? WHERE id=?").bind(nowIso(), id).run();
+    return json({ ok: true, status: "ignored" });
+  }
+  if (action === "accept") {
+    if (row.status === "accepted") return json({ ok: true, status: "accepted", already: true });
+    let plan = {};
+    try { plan = JSON.parse(row.plan || "{}"); } catch (e) { plan = {}; }
+    const agents = (await env.DB.prepare(
+      "SELECT id,name,color,provider,model,role,role_type,persona,memory,desk,team FROM agents WHERE COALESCE(deleted,0)=0 AND COALESCE(active,1)=1 ORDER BY desk"
+    ).all()).results || [];
+    const res = await absorbRoomPlan(env, agents, row.text, plan);
+    await env.DB.prepare("UPDATE proposals SET status='accepted', decided_at=? WHERE id=?").bind(nowIso(), id).run();
+    const mgrName = await managerName(env);
+    await insertRoomMessage(env, {
+      authorId: "john", authorName: mgrName, color: "#9fdcff", provider: "",
+      body: res ? `تمام، ماشي على الفكرة دي. وزّعت ${res.tasks} مهمة وبدأنا.` : "تمام، ماشي على الفكرة دي وبدأنا.",
+    });
+    return json({ ok: true, status: "accepted", plan: res });
+  }
+  return json({ ok: false, error: "unknown_action" }, 400);
+}
+
+async function deliverable(env, path) {
+  await ensureLoopTables(env);
+  const id = path.split("/").filter(Boolean)[2];
+  if (!id) return json({ ok: false, error: "no_id" }, 400);
+  const row = await env.DB.prepare("SELECT * FROM deliverables WHERE id=?").bind(id).first();
+  if (!row) return json({ ok: false, error: "not_found" }, 404);
+  return json({ ok: true, deliverable: row });
+}
+
 /* ---------------------------------- misc ---------------------------------- */
 
 async function artifact(env, path) {
@@ -937,12 +1205,17 @@ async function ensureRoom(env) {
       created_at TEXT DEFAULT (datetime('now'))
     )`
   ).run();
+  try {
+    await env.DB.prepare("ALTER TABLE room_messages ADD COLUMN proposal_id TEXT").run();
+  } catch (e) {
+    /* already there */
+  }
 }
 
 async function roomList(env) {
   await ensureRoom(env);
   const rows = await env.DB.prepare(
-    "SELECT id,author_id,author_name,author_color,provider,role,body,parent_id,created_at FROM room_messages ORDER BY created_at ASC, rowid ASC LIMIT 400"
+    "SELECT id,author_id,author_name,author_color,provider,role,body,parent_id,proposal_id,created_at FROM room_messages ORDER BY created_at ASC, rowid ASC LIMIT 400"
   ).all();
   return json({ ok: true, messages: rows.results || [] });
 }

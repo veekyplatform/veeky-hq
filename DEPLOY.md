@@ -20,9 +20,14 @@ rebuilt on 2026-12-13 from the two copies that could not lie:
 - Deployed to a preview branch (`recover-20261213`): every static asset and the
   unknown-path fallback are byte-identical to production.
 
+- Write path: `POST /api/room` on the local copy returns
+  `{"ok":true,"id":"rm_...","replies":[],"errors":[],"capped":false}` and the row
+  lands in D1; a wrong-password `POST /api/auth/login` returns the same
+  `{"ok":false,"error":"bad_password"}` and 401 as production.
+
 ## Not verified
 
-- Write paths (posting to the room, creating and executing tasks, provider calls)
-  were not exercised against a real provider key, because preview deployments
-  carry no secrets. They run the same code as production.
+- Provider calls (the path that needs a real key) were not exercised, because
+  preview deployments carry no secrets and the local copy has no keys.
+  Everything up to the provider fetch runs the same code as production.
 - `schema_current.sql` is a dump of the live schema, not the migration history.

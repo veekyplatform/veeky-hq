@@ -80,9 +80,9 @@ const DESK_SLOTS = [
   { x: 13.6, y: 6.2,  w: 3.0, d: 1.7 },
   { x: 8.8,  y: 9.4,  w: 3.0, d: 1.7 },
   // overflow
-  { x: 4.4,  y: 6.0,  w: 2.5, d: 1.4 },
-  { x: 4.4,  y: 8.2,  w: 2.5, d: 1.4 },
-  { x: 4.4,  y: 10.4, w: 2.5, d: 1.4 },
+  { x: 4.4,  y: 4.4,  w: 2.5, d: 1.4 },
+  { x: 4.4,  y: 7.0,  w: 2.5, d: 1.4 },
+  { x: 4.4,  y: 9.6,  w: 2.5, d: 1.4 },
   { x: 6.0,  y: 3.2,  w: 2.5, d: 1.4 },
   { x: 9.4,  y: 3.2,  w: 2.5, d: 1.4 },
   { x: 12.4, y: 1.0,  w: 2.5, d: 1.4 },
@@ -113,10 +113,18 @@ const WAYPOINTS = [
   { x: 12.0, y: 11.8 },
 ];
 
+function shortRole(role, max) {
+  const s = String(role || "").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const i = cut.lastIndexOf(" ");
+  return (i > 6 ? cut.slice(0, i) : cut) + "…";
+}
+
 function layoutDesks(agents) {
   const workers = (agents || []).filter((a) => a.id !== "john" && a.active !== 0);
   DESKS = workers.slice(0, DESK_SLOTS.length).map((a, i) => ({
-    id: a.id, label: a.name, role: (a.role || "").slice(0, 16), ...DESK_SLOTS[i],
+    id: a.id, label: a.name, role: shortRole(a.role, 20), ...DESK_SLOTS[i],
   }));
 }
 

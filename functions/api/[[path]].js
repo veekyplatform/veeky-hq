@@ -824,6 +824,11 @@ async function cronRun(env, request) {
 
   out.assembled = await assembleProjects(env);
   out.proposed = await maybePropose(env);
+  // Leave a trace so a tick can be checked without watching the clock.
+  await setSetting(env, "last_tick_at", out.at);
+  await setSetting(env, "last_tick_summary", JSON.stringify({
+    ran: out.ran.length, assembled: out.assembled.length, proposed: out.proposed && (out.proposed.id || out.proposed.skipped) || null,
+  }));
   return json(out);
 }
 

@@ -914,7 +914,7 @@ async function maybePropose(env) {
     return { skipped: "interval", next_in_min: Math.max(1, Math.round((waitMs - (Date.now() - lastAt)) / 60000)) };
   }
   const hour = cairoHour();
-  if (hour >= IDEA_QUIET_FROM || hour < IDEA_QUIET_TO) return { skipped: "quiet_hours", cairoHour: hour };
+  if (hour >= IDEA_QUIET_FROM && hour < IDEA_QUIET_TO) return { skipped: "quiet_hours", cairoHour: hour };
 
   const manager = await env.DB.prepare("SELECT * FROM agents WHERE id='john'").first();
   if (!manager) return { skipped: "no_manager" };

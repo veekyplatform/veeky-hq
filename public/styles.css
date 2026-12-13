@@ -698,5 +698,10 @@ body.room-open{overflow:hidden;}
 
 /* room: a suggestion from the manager (nothing runs until the user answers) */
 .rm-proposal { margin: 6px 0 2px; font-size: 11px; color: #ffb454; letter-spacing: .2px; }
-.rm-actions.proposal { gap: 8px; margin-bottom: 4px; }
-.rm-actions.proposal button.primary { background: #3ee0c8; color: #06231f; border-color: transparent; font-weight: 700; }
+/* a suggestion has to be visible without hovering: it is a question, not a hover action */
+#roomPanel .rm-actions.proposal { opacity: 1; gap: 8px; margin-bottom: 6px; }
+#roomPanel .rm-actions.proposal button { font-size: 11.5px; padding: 5px 14px; border-radius: 999px; border: 1px solid #23445a;
+  background: #0f1b26; color: #9fc0d6; font-weight: 600; font-family: inherit; cursor: pointer; }
+#roomPanel .rm-actions.proposal button.primary { background: #3ee0c8; color: #06231f; border-color: transparent; font-weight: 700; }
+#roomPanel .rm-actions.proposal button:hover { border-color: #3ee0c8; color: #d7f6ef; }
+#roomPanel .rm-actions.proposal button.primary:hover { color: #06231f; }

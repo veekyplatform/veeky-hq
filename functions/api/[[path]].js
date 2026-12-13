@@ -834,7 +834,11 @@ async function assembleProjects(env) {
   const manager = await env.DB.prepare("SELECT * FROM agents WHERE id='john'").first();
   if (!manager) return done;
   const projects = (await env.DB.prepare(
-    "SELECT * FROM projects WHERE status IN ('approved','delivering') ORDER BY created_at ASC LIMIT 3"
+    `SELECT p.* FROM projects p
+     WHERE p.status IN ('approved','delivering')
+       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.project_id=p.id AND t.status IN ('queued','working','planned'))
+       AND NOT EXISTS (SELECT 1 FROM deliverables d WHERE d.project_id=p.id)
+     ORDER BY p.created_at DESC LIMIT 2`
   ).all()).results || [];
 
   for (const p of projects) {

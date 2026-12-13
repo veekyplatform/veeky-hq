@@ -1067,7 +1067,7 @@ async function roomPost(env, request) {
       }
       if (!text) continue;
     }
-    const body = cleanRoomText(text);
+    const cleanBody = cleanRoomText(text);
     if (a.role_type === "coordinator" || /^[\[{]/.test(String(text || "").trim())) {
       const parsed = extractJson(text);
       if (parsed && Array.isArray(parsed.tasks)) await absorbRoomPlan(env, agents, text, parsed).catch(() => {});
@@ -1075,8 +1075,8 @@ async function roomPost(env, request) {
     const rid = "rm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     await env.DB.prepare(
       "INSERT INTO room_messages (id,author_id,author_name,author_color,provider,role,body,parent_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)"
-    ).bind(rid, a.id, a.name, a.color || "#7aa2ff", a.provider || "", "employee", body, id, nowIso()).run();
-    replies.push({ id: rid, agent: a.name, body });
+    ).bind(rid, a.id, a.name, a.color || "#7aa2ff", a.provider || "", "employee", cleanBody, id, nowIso()).run();
+    replies.push({ id: rid, agent: a.name, body: cleanBody });
     await bumpUsage(env, a.provider || "", a.model || "").catch(() => {});
   }
 

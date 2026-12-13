@@ -274,7 +274,7 @@ async function providerCall(env, provider, model, { system, messages, maxTokens 
       temperature: 0.7,
       max_tokens: maxTokens,
       ...(jsonMode && provider !== "nvidia" ? { response_format: { type: "json_object" } } : {}),
-      ...(provider === "openrouter" ? { reasoning: { max_tokens: 256 } } : {}),
+      ...(provider === "openrouter" ? { reasoning: { max_tokens: 64 } } : {}),
     };
     const headers = { "content-type": "application/json", authorization: `Bearer ${conf.key}` };
     if (provider === "openrouter") {
@@ -1009,14 +1009,29 @@ async function roomPost(env, request) {
       });
     } catch (err) {
       errors.push({ agent: a.name, error: String(err && err.message ? err.message : err) });
+      for (const alt of PROVIDER_FALLBACK_MODEL[a.provider] || []) {
+        if (text) break;
+        try {
+          text = await providerCall(env, a.provider, alt, {
+            system,
+            messages: [{ role: "user", content: userMsg }],
+            maxTokens: ROOM_MAX_TOKENS,
+          });
+        } catch (errAlt) {
+          errors.push({ agent: a.name + " (" + alt + ")", error: String(errAlt && errAlt.message ? errAlt.message : errAlt) });
+        }
+      }
       try {
+        if (text) throw new Error("skip");
         text = await providerCall(env, "aihorde", "anonymous", {
           system,
           messages: [{ role: "user", content: userMsg }],
           maxTokens: ROOM_MAX_TOKENS,
         });
       } catch (err2) {
-        errors.push({ agent: a.name + " (aihorde fallback)", error: String(err2 && err2.message ? err2.message : err2) });
+        if (String(err2 && err2.message) !== "skip") {
+          errors.push({ agent: a.name + " (aihorde fallback)", error: String(err2 && err2.message ? err2.message : err2) });
+        }
       }
       continue;
     }

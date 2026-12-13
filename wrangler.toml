@@ -13,5 +13,5 @@ database_id = "0a1b510c-b93b-47c8-8834-eb974621a33b"
 [vars]
 COMPANY_NAME = "Veeky HQ"
 
-[[ai]]
+[ai]
 binding = "AI"

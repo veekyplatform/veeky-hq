@@ -100,6 +100,7 @@ const DESK_SLOTS = [
 ];
 
 let DESKS = [];
+const plates = [];
 
 const WAYPOINTS = [
   { x: 6.0, y: 3.6, wait: true },
@@ -115,7 +116,7 @@ const WAYPOINTS = [
 function layoutDesks(agents) {
   const workers = (agents || []).filter((a) => a.id !== "john" && a.active !== 0);
   DESKS = workers.slice(0, DESK_SLOTS.length).map((a, i) => ({
-    id: a.id, label: a.name, role: (a.role || "").slice(0, 22), ...DESK_SLOTS[i],
+    id: a.id, label: a.name, role: (a.role || "").slice(0, 16), ...DESK_SLOTS[i],
   }));
 }
 
@@ -199,7 +200,7 @@ export function mountOffice(svg, opts = {}) {
     el("ellipse", { cx: ch[0], cy: ch[1], rx: 15, ry: 8, fill: "#05090d", opacity: .5 }, g);
     el("rect", { x: ch[0] - 11, y: ch[1] - 16, width: 22, height: 18, rx: 6, fill: "#1c2a38", stroke: "#26374a" }, g);
     el("rect", { x: ch[0] - 9, y: ch[1] - 34, width: 18, height: 21, rx: 6, fill: "#24333f", stroke: "#2e4356" }, g);
-    nameplate(g, d, "#e8f1fb");
+    plates.push(d);
     return g;
   }
 
@@ -332,6 +333,8 @@ export function mountOffice(svg, opts = {}) {
   drawLounge();
   DESKS.forEach(drawDesk);
   drawJohnRoom();
+  const plateLayer = el("g", {}, svg);
+  plates.forEach((d) => nameplate(plateLayer, d, "#e8f1fb"));
 
   // ---------------------------------------------------------------- people
   const peopleLayer = el("g", {}, svg);

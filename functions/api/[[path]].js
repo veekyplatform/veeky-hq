@@ -259,13 +259,14 @@ async function providerCall(env, provider, model, { system, messages, maxTokens 
     return text;
   }
 
-  if (provider === "groq" || provider === "openrouter" || provider === "nvidia" || provider === "siliconflow" || provider === "requesty") {
+  if (provider === "groq" || provider === "openrouter" || provider === "nvidia" || provider === "siliconflow" || provider === "requesty" || provider === "github") {
     const conf = {
       groq: { url: "https://api.groq.com/openai/v1/chat/completions", key: env.GROQ_KEY, err: "groq" },
       openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", key: env.OPENROUTER_KEY, err: "openrouter" },
       nvidia: { url: "https://integrate.api.nvidia.com/v1/chat/completions", key: env.NVIDIA_KEY, err: "nvidia" },
       siliconflow: { url: "https://api.siliconflow.com/v1/chat/completions", key: env.SILICONFLOW_KEY, err: "siliconflow" },
       requesty: { url: "https://router.requesty.ai/v1/chat/completions", key: env.REQUESTY_KEY, err: "requesty" },
+      github: { url: "https://models.github.ai/inference/chat/completions", key: env.GITHUB_MODELS_KEY, err: "github" },
     }[provider];
     if (!conf.key) throw new Error(`no_${provider}_key`);
     const body = {
@@ -273,7 +274,7 @@ async function providerCall(env, provider, model, { system, messages, maxTokens 
       messages: [...(system ? [{ role: "system", content: system }] : []), ...messages],
       temperature: 0.7,
       max_tokens: maxTokens,
-      ...(jsonMode && provider !== "nvidia" ? { response_format: { type: "json_object" } } : {}),
+      ...(jsonMode && provider !== "nvidia" && provider !== "github" ? { response_format: { type: "json_object" } } : {}),
       ...(provider === "openrouter" ? { reasoning: { max_tokens: 64 } } : {}),
     };
     const headers = { "content-type": "application/json", authorization: `Bearer ${conf.key}` };

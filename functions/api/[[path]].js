@@ -638,7 +638,11 @@ async function executeTask(env, id) {
   if (!reviewer) throw new Error("no_reviewer");
   const independent = reviewer.provider !== agent.provider;
 
-  await env.DB.prepare("UPDATE tasks SET status='working', started_at=?, updated_at=? WHERE id=?").bind(nowIso(), nowIso(), id).run();
+  // Claim the task atomically so two kicks (or a poll landing on a retry) can't run it twice.
+  const claim = await env.DB.prepare(
+    "UPDATE tasks SET status='working', started_at=?, updated_at=? WHERE id=? AND status IN ('queued','blocked','failed')"
+  ).bind(nowIso(), nowIso(), id).run();
+  if (!claim.meta || !claim.meta.changes) return { status: task.status, skipped: true };
   await logEvent(env, agent.id, id, "working", `${agent.name} بدأ: ${task.title}`);
 
   const company = await companyName(env);

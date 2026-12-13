@@ -971,9 +971,22 @@ function cleanRoomText(raw) {
 
 async function absorbRoomPlan(env, agents, raw, parsed) {
   const valid = new Map(agents.map((a) => [a.id, a]));
+  const byName = new Map();
+  for (const a of agents) {
+    if (a.name) byName.set(String(a.name).trim().toLowerCase(), a.id);
+    if (a.name_en) byName.set(String(a.name_en).trim().toLowerCase(), a.id);
+  }
+  const resolve = (assignee) => {
+    const key = String(assignee || "").trim();
+    if (valid.has(key)) return key;
+    const id = byName.get(key.toLowerCase()) || byName.get(key.replace(/^@/, "").toLowerCase());
+    return id && valid.has(id) ? id : null;
+  };
   const projectTitle = (parsed.project && parsed.project.title) || String(raw).slice(0, 60);
   const mode = (parsed.project && parsed.project.mode) === "own" ? "own" : "split";
-  const tasks = (parsed.tasks || []).filter((t) => t && t.title && valid.has(t.assignee) && valid.get(t.assignee).role_type !== "reviewer");
+  const tasks = (parsed.tasks || [])
+    .map((t) => (t && t.title ? { ...t, assignee: resolve(t.assignee) } : null))
+    .filter((t) => t && valid.has(t.assignee) && valid.get(t.assignee).role_type !== "reviewer");
   if (!tasks.length) return null;
   const projectId = uid("proj");
   await env.DB.prepare("INSERT INTO projects (id,title,brief,mode,status,created_at,updated_at) VALUES (?,?,?,?,'planned',?,?)")
@@ -984,7 +997,7 @@ async function absorbRoomPlan(env, agents, raw, parsed) {
     const taskId = uid("task");
     await env.DB.prepare(
       "INSERT INTO tasks (id,title,brief,assignee,team,status,priority,source,project_id,expected,created_at,updated_at) VALUES (?,?,?,?,?,'planned',2,'manager',?,?,?,?)"
-    ).bind(taskId, String(t.title).slice(0, 200), String(t.brief || t.title).slice(0, 4000), a.id, a.team, projectId, String(t.expected || "").slice(0, 500), nowIso(), nowIso()).run();
+    ).bind(taskId, String(t.title).slice(0, 200), String(t.brief || t.title).slice(0, 4000), a.id, a.team || "general", projectId, String(t.expected || "").slice(0, 500), nowIso(), nowIso()).run();
     await logEvent(env, a.id, taskId, "planned", `محسن خطط: ${t.title}`);
     created += 1;
   }
@@ -998,7 +1011,7 @@ async function roomPost(env, request) {
   if (!body) return json({ ok: false, error: "empty" }, 400);
 
   const agents = (await env.DB.prepare(
-    "SELECT id,name,color,provider,model,role,role_type,persona,memory,desk FROM agents WHERE COALESCE(deleted,0)=0 AND COALESCE(active,1)=1 ORDER BY desk"
+    "SELECT id,name,color,provider,model,role,role_type,persona,memory,desk,team FROM agents WHERE COALESCE(deleted,0)=0 AND COALESCE(active,1)=1 ORDER BY desk"
   ).all()).results || [];
   const byId = new Map(agents.map((a) => [a.id, a]));
   const authorId = String(b.author_id || "owner");

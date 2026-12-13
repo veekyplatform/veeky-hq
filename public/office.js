@@ -103,6 +103,7 @@ let DESKS = [];
 const plates = [];
 const deskScreens = new Map();
 const deskHalos = new Map();
+const plateParts = new Map();
 
 // Solid furniture the walkers must go around. Filled once the desks are laid out.
 const BLOCK = [];
@@ -282,9 +283,10 @@ export function mountOffice(svg, opts = {}) {
     const nameW = d.label.length * 7.2 + 18;
     const roleW = d.role.length * 4.4 + 16;
     const w = Math.max(nameW, roleW, 74);
-    el("rect", { x: p[0] - w / 2, y: p[1] - 21, width: w, height: 31, rx: 6, fill: "rgba(8,14,20,.94)", stroke: "rgba(120,160,195,.35)", "stroke-width": 1 }, g);
-    textNode(g, d.label, p[0], p[1] - 9, { "text-anchor": "middle", fill: color || "#e8f1fb", "font-size": "11", "font-weight": "700", "font-family": "Cairo, sans-serif" }, g);
-    textNode(g, d.role, p[0], p[1] + 5.5, { "text-anchor": "middle", fill: "#8ba1b7", "font-size": "7.4", "font-family": "Cairo, sans-serif" }, g);
+    const rect = el("rect", { x: p[0] - w / 2, y: p[1] - 21, width: w, height: 31, rx: 6, fill: "rgba(8,14,20,.94)", stroke: "rgba(120,160,195,.35)", "stroke-width": 1 }, g);
+    const nameT = textNode(g, d.label, p[0], p[1] - 9, { "text-anchor": "middle", fill: color || "#e8f1fb", "font-size": "11", "font-weight": "700", "font-family": "Cairo, sans-serif" }, g);
+    const roleT = textNode(g, d.role, p[0], p[1] + 5.5, { "text-anchor": "middle", fill: "#8ba1b7", "font-size": "7.4", "font-family": "Cairo, sans-serif" }, g);
+    plateParts.set(d.id, { rect, nameT, roleT });
   }
 
   function drawDesk(d) {
@@ -697,9 +699,20 @@ export function mountOffice(svg, opts = {}) {
 
       const scr = deskScreens.get(a.id);
       const halo = deskHalos.get(a.id);
+      const plate = plateParts.get(a.id);
       const pul = 0.5 + 0.5 * Math.sin(now / 260);
       if (scr) scr.setAttribute("fill", p.work ? `rgba(62,232,206,${(0.3 + 0.45 * pul).toFixed(3)})` : "#173842");
-      if (halo) halo.setAttribute("opacity", p.work ? (0.3 + 0.45 * pul).toFixed(3) : "0");
+      if (halo) {
+        halo.setAttribute("opacity", p.work ? (0.42 + 0.4 * pul).toFixed(3) : "0");
+        halo.setAttribute("rx", p.work ? String(30 + 4 * pul) : "34");
+        halo.setAttribute("ry", p.work ? String(15 + 2 * pul) : "17");
+      }
+      if (plate) {
+        plate.rect.setAttribute("stroke", p.work ? "rgba(62,232,206,.95)" : "rgba(120,160,195,.35)");
+        plate.rect.setAttribute("stroke-width", p.work ? "1.6" : "1");
+        plate.rect.setAttribute("fill", p.work ? "rgba(8,32,32,.96)" : "rgba(8,14,20,.94)");
+        plate.roleT.setAttribute("fill", p.work ? "#3ee0c6" : "#8ba1b7");
+      }
 
       const ev = latestEventFor(a.id);
       if (ev) {

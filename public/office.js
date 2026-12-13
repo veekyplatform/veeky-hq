@@ -279,7 +279,7 @@ export function mountOffice(svg, opts = {}) {
       el("rect", { x: c[0] - 1.6, y: c[1] - 10, width: 3.2, height: 10, fill: "#243240" }, g);
     });
     drawPlant(g, 17.0, 0.95);
-    const p = P(15.3, 2.95, .06);
+    const p = P(16.5, 1.85, .06);
     el("rect", { x: p[0] - 40, y: p[1] - 19, width: 80, height: 21, rx: 6, fill: "rgba(8,14,20,.85)", stroke: "rgba(120,160,195,.28)" }, g);
     textNode(g, "ركن القهوة", p[0], p[1] - 4.5, { "text-anchor": "middle", fill: "#8ba1b7", "font-size": "9", "font-family": "Cairo, sans-serif" });
     return g;

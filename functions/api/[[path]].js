@@ -290,7 +290,7 @@ async function providerCall(env, provider, model, { system, messages, maxTokens 
     }
     const msg = (data.choices && data.choices[0] && data.choices[0].message) || {};
     const text = (msg.content || msg.reasoning_content || "").trim();
-    if (!text) throw new Error(`${conf.err}_empty_fin=${(data.choices&&data.choices[0]&&data.choices[0].finish_reason)||"?"}_keys=${Object.keys(msg).join(",")}_reasonlen=${String(msg.reasoning_content||"").length}_reason=${String(msg.reasoning_content||"").replace(/\s+/g," ").slice(0,90)}`);
+    if (!text) throw new Error(`${conf.err}_empty`);
     return text;
   }
 

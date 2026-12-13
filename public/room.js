@@ -8,6 +8,8 @@ const R = {
   busy: false,
   open: false,
   timer: null,
+  scrollStick: true,
+  lastId: null,
 };
 
 const $r = (id) => document.getElementById(id);
@@ -134,8 +136,26 @@ function renderRoom() {
       </div>
     </div>`;
   });
+  const stick = R.scrollStick;
+  const prevTop = list.scrollTop;
+  const before = R.lastId;
   list.innerHTML = html.join("");
-  list.scrollTop = list.scrollHeight;
+  const newest = R.messages.length ? R.messages[R.messages.length - 1].id : null;
+  const arrived = newest && before && newest !== before;
+  R.lastId = newest;
+  if (stick) {
+    list.scrollTop = list.scrollHeight;
+    showNewChip(false);
+  } else {
+    list.scrollTop = prevTop;
+    if (arrived) showNewChip(true);
+  }
+}
+
+function showNewChip(on) {
+  const chip = $r("roomNewChip");
+  if (!chip) return;
+  chip.classList.toggle("hidden", !on);
 }
 
 async function loadRoom() {
@@ -220,6 +240,7 @@ function showRoom(show) {
   panel.classList.toggle("open", show);
   document.body.classList.toggle("room-open", show);
   if (show) {
+    R.scrollStick = true;
     loadAgents().then(() => {
       renderIdentity();
       loadRoom();
@@ -255,6 +276,14 @@ function wire() {
     });
   }
 
+  const newChip = $r("roomNewChip");
+  if (newChip) newChip.addEventListener("click", () => {
+    const l = $r("roomList");
+    if (l) l.scrollTop = l.scrollHeight;
+    R.scrollStick = true;
+    showNewChip(false);
+  });
+
   const chips = $r("roomMentionChips");
   if (chips) {
     chips.addEventListener("click", (e) => {
@@ -266,6 +295,10 @@ function wire() {
 
   const list = $r("roomList");
   if (list) {
+    list.addEventListener("scroll", () => {
+      R.scrollStick = list.scrollHeight - list.scrollTop - list.clientHeight <= 48;
+      if (R.scrollStick) showNewChip(false);
+    });
     list.addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-act]");
       if (!btn) return;

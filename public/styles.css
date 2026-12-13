@@ -689,3 +689,9 @@ body.room-open{overflow:hidden;}
 #roomPanel .mention-chip:hover{color:#e6f0fa;border-color:#2b3d52;background:#12202f;}
 #roomPanel .mention-chip:active{transform:scale(.97);}
 #roomPanel .mention-chip.all{color:#3ee0c8;border-color:#1d4a45;}
+
+/* small "new messages" chip, only when the reader has scrolled up */
+#roomPanel .room-new-chip{align-self:flex-end;font-size:11px;font-family:inherit;color:#3ee0c8;background:#0e1824;
+  border:1px solid #1d4a45;border-radius:999px;padding:4px 10px;cursor:pointer;line-height:1.4;}
+#roomPanel .room-new-chip:hover{background:#12202f;}
+#roomPanel .room-new-chip.hidden{display:none;}

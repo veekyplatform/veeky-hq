@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>تسليم المشروع — Veeky HQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #070a10; --bg2: #0a0f17; --panel: #0d141e; --panel-2: #111a26;
+    --line: #1c2836; --line-2: #26364a; --text: #e9eff8; --muted: #8698ad;
+    --accent: #3ee0c8; --accent-2: #7cc4ff; --warn: #ffb454; --danger: #ff6b6b; --ok: #5ee2a0;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background:
+      radial-gradient(1200px 700px at 78% -10%, rgba(62, 224, 200, .09), transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, rgba(124, 196, 255, .07), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Cairo", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  a { color: var(--accent-2); }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 28px 18px 80px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+  .brand span.mark {
+    width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--accent);
+    display: grid; place-items: center; color: var(--accent); font-size: 13px;
+  }
+  .btn {
+    font: inherit; font-size: 13px; cursor: pointer; color: var(--text);
+    background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px;
+    padding: 8px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: rgba(62, 224, 200, .12); border-color: rgba(62, 224, 200, .45); color: var(--accent); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 0 0 10px; color: var(--accent-2); }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 12.5px; margin-bottom: 4px; }
+  .pill {
+    font-size: 11.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2);
+    background: var(--panel-2); color: var(--muted);
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(94, 226, 160, .4); }
+  .pill.warn { color: var(--warn); border-color: rgba(255, 180, 84, .4); }
+  .pill.bad { color: var(--danger); border-color: rgba(255, 107, 107, .4); }
+  .body { font-size: 14px; line-height: 1.9; white-space: pre-wrap; word-wrap: break-word; }
+  .body.muted { color: var(--muted); }
+  .task { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+  .task:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .task .row { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+  .out {
+    background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; font-size: 13.5px; line-height: 1.95; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .label { font-size: 11.5px; letter-spacing: .3px; color: var(--muted); margin: 12px 0 6px; }
+  ul.events { margin: 0; padding-inline-start: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.9; }
+  ul.projects { list-style: none; margin: 0; padding: 0; }
+  ul.projects li { border-top: 1px solid var(--line); }
+  ul.projects li:first-child { border-top: 0; }
+  ul.projects a { display: flex; justify-content: space-between; gap: 12px; padding: 13px 2px; text-decoration: none; color: var(--text); }
+  ul.projects a:hover { color: var(--accent); }
+  .state { text-align: center; padding: 40px 10px; color: var(--muted); font-size: 14px; }
+  .state .btn { margin-top: 14px; }
+  .foot { color: var(--muted); font-size: 11.5px; text-align: center; margin-top: 26px; }
+  @media print {
+    html, body { background: #fff; color: #111; }
+    .topbar, .no-print { display: none !important; }
+    .card { border: 1px solid #ddd; break-inside: avoid; }
+    .out { background: #f7f7f7; border-color: #ddd; }
+    h2 { color: #333; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand"><span class="mark">V</span> Veeky HQ</div>
+    <div class="no-print">
+      <a class="btn" href="/">المقر</a>
+      <button class="btn" id="printBtn" type="button">طباعة</button>
+    </div>
+  </div>
+  <div id="root"><div class="state">بيتفتح…</div></div>
+  <div class="foot">تسليم المشروع من Veeky HQ — صفحة للقراءة والتنزيل، مش بتغيّر أي حاجة في الشغل.</div>
+</div>
+
+<script>
+(function () {
+  const root = document.getElementById("root");
+  const params = new URLSearchParams(location.search);
+  const projectId = (params.get("project") || "").trim();
+
+  document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function stateBox(message, withHomeLink) {
+    root.textContent = "";
+    const box = el("div", "card");
+    box.appendChild(el("div", "state", message));
+    if (withHomeLink) {
+      const a = el("a", "btn", "افتح المقر");
+      a.href = "/";
+      box.querySelector(".state").appendChild(el("br"));
+      box.querySelector(".state").appendChild(a);
+    }
+    root.appendChild(box);
+  }
+
+  const STATUS = {
+    planned: "متخطط", approved: "معتمد", delivering: "بيتجمّع", delivered: "اتسلّم",
+    done: "خلص", working: "شغال", queued: "في الطابور", blocked: "واقف",
+    failed: "فشل", backlog: "مؤجل", passed: "عدّت", rejected: "اترفضت",
+  };
+  function statusText(value) {
+    if (!value) return "—";
+    return STATUS[value] ? value + " · " + STATUS[value] : value;
+  }
+  function statusClass(value) {
+    if (value === "done" || value === "delivered" || value === "passed") return "pill ok";
+    if (value === "blocked" || value === "failed" || value === "rejected") return "pill bad";
+    if (value === "working" || value === "delivering") return "pill warn";
+    return "pill";
+  }
+  function pill(text, value) {
+    return el("span", statusClass(value), text);
+  }
+
+  async function getJson(url) {
+    const res = await fetch(url, { credentials: "same-origin" });
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    return { status: res.status, data };
+  }
+
+  async function renderList() {
+    const { status, data } = await getJson("/api/state");
+    if (status === 401 || (data && data.needLogin)) {
+      return stateBox("المقر مقفول. افتح المقر الأول وبعدين ارجع للصفحة دي.", true);
+    }
+    const projects = (data && data.projects) || [];
+    if (!projects.length) return stateBox("مفيش مشاريع متسجلة لسه.");
+
+    root.textContent = "";
+    const card = el("div", "card");
+    card.appendChild(el("h2", null, "المشاريع"));
+    card.appendChild(el("div", "meta", "اختار مشروع تشوف تسليمه كامل: الموجز، التسليم، وكل مهمة بمخرجها ومراجعتها."));
+    const list = el("ul", "projects");
+    for (const p of projects) {
+      const li = el("li");
+      const a = el("a");
+      a.href = "/handoff.html?project=" + encodeURIComponent(p.id);
+      const title = el("span", null, p.title || p.id);
+      a.appendChild(title);
+      a.appendChild(pill(statusText(p.status), p.status));
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+    card.appendChild(list);
+    root.appendChild(card);
+  }
+
+  function renderHandoff(data) {
+    root.textContent = "";
+    const p = data.project || {};
+    const counts = data.counts || {};
+
+    const head = el("div", "card");
+    head.appendChild(el("h1", null, p.title || p.id));
+    const meta = el("div", "meta");
+    meta.appendChild(pill(statusText(p.status), p.status));
+    meta.appendChild(el("span", null, "المهام: " + (counts.total || 0) +
+      " · خلص " + (counts.done || 0) + " · واقف " + (counts.blocked || 0) + " · فشل " + (counts.failed || 0)));
+    if (p.updated_at) meta.appendChild(el("span", null, "آخر تحديث: " + p.updated_at));
+    head.appendChild(meta);
+
+    const actions = el("div", "no-print");
+    actions.style.marginTop = "14px";
+    const dl = el("button", "btn primary", "تنزيل Markdown");
+    dl.type = "button";
+    dl.addEventListener("click", async () => {
+      dl.disabled = true;
+      dl.textContent = "بيتنزّل…";
+      try {
+        const res = await fetch("/api/projects/" + encodeURIComponent(p.id) + "/handoff?download=1", { credentials: "same-origin" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = (p.title || p.id) + ".md";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        dl.textContent = "اتنزّل ✓";
+      } catch (err) {
+        dl.textContent = "التنزيل فشل — جرّب تاني";
+      } finally {
+        dl.disabled = false;
+      }
+    });
+    actions.appendChild(dl);
+    head.appendChild(actions);
+    root.appendChild(head);
+
+    if (p.brief) {
+      const brief = el("div", "card");
+      brief.appendChild(el("h2", null, "الموجز"));
+      brief.appendChild(el("div", "body", p.brief));
+      root.appendChild(brief);
+    }
+
+    const delivery = el("div", "card");
+    delivery.appendChild(el("h2", null, "التسليم"));
+    if (data.deliverable && data.deliverable.content) {
+      if (data.deliverable.title) {
+        const t = el("div", "label", data.deliverable.title);
+        delivery.appendChild(t);
+      }
+      delivery.appendChild(el("div", "out", data.deliverable.content));
+      if (data.deliverable.model) {
+        delivery.appendChild(el("div", "label", "الموديل: " + data.deliverable.model));
+      }
+    } else {
+      delivery.appendChild(el("div", "body muted", "لسه مفيش تسليم مجمّع للمشروع ده. الشغل الخام تحت."));
+    }
+    root.appendChild(delivery);
+
+    const tasksCard = el("div", "card");
+    tasksCard.appendChild(el("h2", null, "الشغل، مهمة بمهمة"));
+    const tasks = data.tasks || [];
+    if (!tasks.length) {
+      tasksCard.appendChild(el("div", "body muted", "مفيش مهام على المشروع ده."));
+    }
+    tasks.forEach((t, i) => {
+      const box = el("div", "task");
+      box.appendChild(el("h3", null, (i + 1) + ". " + (t.title || t.id)));
+      const row = el("div", "row");
+      row.appendChild(pill(statusText(t.status), t.status));
+      const who = t.assignee_name || t.assignee || "مش متعيّنة";
+      const model = [t.agent_provider, t.agent_model].filter(Boolean).join("/");
+      row.appendChild(el("span", null, "اللي عملها: " + who + (model ? " — " + model : "")));
+      if (t.review && t.review.verdict) {
+        row.appendChild(el("span", null, "المراجعة: " + t.review.verdict + (t.review.reason ? " — " + t.review.reason : "")));
+      }
+      if (t.finished_at) row.appendChild(el("span", null, "خلصت: " + t.finished_at));
+      box.appendChild(row);
+      if (t.error) {
+        box.appendChild(el("div", "label", "خطأ"));
+        box.appendChild(el("div", "body", t.error));
+      }
+      box.appendChild(el("div", "label", "المخرج"));
+      if (t.artifact && t.artifact.content) {
+        box.appendChild(el("div", "out", t.artifact.content));
+      } else {
+        box.appendChild(el("div", "body muted", "مفيش مخرج محفوظ للمهمة دي."));
+      }
+      if (t.events && t.events.length) {
+        box.appendChild(el("div", "label", "سجل الحركة"));
+        const ul = el("ul", "events");
+        for (const e of t.events.slice(-12)) {
+          ul.appendChild(el("li", null, (e.created_at || "") + " — " + (e.type || "حدث") + (e.text ? ": " + e.text : "")));
+        }
+        box.appendChild(ul);
+      }
+      tasksCard.appendChild(box);
+    });
+    root.appendChild(tasksCard);
+  }
+
+  async function boot() {
+    if (!projectId) return renderList();
+    const { status, data } = await getJson("/api/projects/" + encodeURIComponent(projectId) + "/handoff?format=json");
+    if (status === 401 || (data && data.needLogin)) {
+      return stateBox("المقر مقفول. افتح المقر الأول وبعدين ارجع للصفحة دي.", true);
+    }
+    if (status === 404) return stateBox("المشروع ده مش موجود. ارجع لقايمة المشاريع.");
+    if (status !== 200 || !data || !data.ok) return stateBox("مش قادر أجيب التسليم دلوقتي. جرّب تحديث الصفحة.");
+    renderHandoff(data);
+  }
+
+  boot().catch(() => stateBox("حصلت مشكلة في التحميل. جرّب تحديث الصفحة."));
+})();
+</script>
+</body>
+</html>

@@ -255,6 +255,16 @@ async function deleteMessage(id) {
   renderRoom();
 }
 
+function restorePanel() {
+  const layout = document.querySelector(".layout");
+  if (!layout) return;
+  if (layout.getAttribute("data-panel") !== "room") return;
+  layout.setAttribute("data-panel", "stage");
+  document.querySelectorAll("#mobileTabs button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.panel === "stage");
+  });
+}
+
 function showRoom(show) {
   R.open = show;
   const panel = $r("roomPanel");
@@ -269,9 +279,12 @@ function showRoom(show) {
     });
     if (R.timer) clearInterval(R.timer);
     R.timer = setInterval(loadRoom, 5000);
-  } else if (R.timer) {
-    clearInterval(R.timer);
-    R.timer = null;
+  } else {
+    if (R.timer) {
+      clearInterval(R.timer);
+      R.timer = null;
+    }
+    restorePanel();
   }
 }
 

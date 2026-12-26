@@ -1,0 +1,26 @@
+# LOCAL ONLY. `wrangler dev --local` runs this against a local D1 under
+# .wrangler/state. It cannot be pointed at a real database by accident:
+#   - the database id is all zeros (a placeholder, not an id),
+#   - the Worker name says "local",
+#   - there is no account id, no route and no secret here,
+#   - the Worker refuses to answer unless SLICE_MODE is local.
+#
+#   npx wrangler dev --local --config slice/wrangler.local.toml --port 8789
+
+name = "veeky-slice-local"
+workers_dev = false
+preview_urls = false
+main = "worker/index.mjs"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "veeky-slice-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+SLICE_MODE = "local"
+# A dummy master value, only so the local Worker can prove that a master token is
+# refused by MCP. It is not a credential and it unlocks nothing.
+MCP_MASTER_TOKEN = "local-dummy-master-token-not-a-credential"

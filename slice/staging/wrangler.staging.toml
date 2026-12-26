@@ -1,0 +1,19 @@
+# REVIEW TEMPLATE ONLY. No valid account, staging database, marker or origin.
+# Leave workers.dev and previews off. Provision only with separately approved,
+# staging-only account access; see PROVISIONING.md. Never bind production.
+name = "veeky-hq-staging"
+main = "../worker/staging.mjs"
+compatibility_date = "2025-11-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+SLICE_MODE = "staging"
+STAGING_ORIGIN = "https://staging-unconfigured.invalid"
+STAGING_DB_MARKER = "UNPROVISIONED"
+
+[[d1_databases]]
+binding = "STAGING_DB"
+database_name = "veeky-hq-staging"
+database_id = "<APPROVED_STAGING_DATABASE_ID>"
+remote = false

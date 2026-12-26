@@ -5,5 +5,12 @@
   "description": "Veeky HQ - AI company office (Cloudflare Pages + Functions + D1)",
   "dependencies": {
     "wrangler": "^4.173.1"
+  },
+  "scripts": {
+    "test": "node --test",
+    "slice": "node slice/server.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3"
   }
 }

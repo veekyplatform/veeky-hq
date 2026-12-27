@@ -34,3 +34,6 @@ rebuilt on 2026-12-13 from the two copies that could not lie:
 - `schema_login_attempts.sql` adds the failed-login counter table. The Worker
   also creates it on first use, so a deploy without the migration still throttles;
   running the migration first is still the clean order.
+- The login throttle stops one source. It is not a defence against a distributed
+  attack: that costs more than the free D1 quota and the limiter then fails open.
+  Fixed-size counters and a global ceiling are the recorded next step.

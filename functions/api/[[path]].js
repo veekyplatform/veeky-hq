@@ -137,6 +137,12 @@ async function setup(env, request) {
 // window slides, because letting a correct guess through would mean the limit
 // never stops guessing. The per-account ceiling is much higher than the per-IP
 // one so a single attacker cannot lock the office out cheaply.
+//
+// Known limit, written down so nobody reads this as a closed door: this stops a
+// single source. A distributed attack costs more than the free D1 quota (one row
+// per failure), and when the writes fail the counter stops growing and the limit
+// stops tripping. Fixed-size counters and a global ceiling are the next step, not
+// this change.
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_PER_IP = 10;
 const LOGIN_MAX_PER_ACCOUNT = 60;
@@ -156,6 +162,7 @@ async function ensureLoginTable(env) {
       created_at TEXT NOT NULL
     )`).run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts (ip, created_at)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_attempts_account ON login_attempts (account_key, created_at)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_attempts_time ON login_attempts (created_at)").run();
     loginTableReady = true;
     return true;

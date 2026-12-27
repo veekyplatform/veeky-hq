@@ -10,4 +10,5 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts (ip, created_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_account ON login_attempts (account_key, created_at);
 CREATE INDEX IF NOT EXISTS idx_login_attempts_time ON login_attempts (created_at);

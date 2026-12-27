@@ -31,3 +31,6 @@ rebuilt on 2026-12-13 from the two copies that could not lie:
   preview deployments carry no secrets and the local copy has no keys.
   Everything up to the provider fetch runs the same code as production.
 - `schema_current.sql` is a dump of the live schema, not the migration history.
+- `schema_login_attempts.sql` adds the failed-login counter table. The Worker
+  also creates it on first use, so a deploy without the migration still throttles;
+  running the migration first is still the clean order.

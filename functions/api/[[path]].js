@@ -128,13 +128,118 @@ async function setup(env, request) {
   return json({ ok: true });
 }
 
+/* ---------------------------- login throttling ---------------------------- */
+// The public repo shows this endpoint and the hash scheme, so the only thing an
+// attacker does not have is the password. Failures are counted per IP and per
+// account inside a fixed window and answered with 429 before any hashing, so a
+// wrong guess costs one row instead of one comparison. The trade-off is
+// deliberate: while an IP is blocked, even the right password gets 429 until the
+// window slides, because letting a correct guess through would mean the limit
+// never stops guessing. The per-account ceiling is much higher than the per-IP
+// one so a single attacker cannot lock the office out cheaply.
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_PER_IP = 10;
+const LOGIN_MAX_PER_ACCOUNT = 60;
+const LOGIN_ACCOUNT_KEY = "gate";
+const LOGIN_RETENTION_MS = 4 * LOGIN_WINDOW_MS;
+
+let loginTableReady = false;
+
+async function ensureLoginTable(env) {
+  if (loginTableReady) return true;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS login_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ip TEXT NOT NULL,
+      account_key TEXT NOT NULL DEFAULT 'gate',
+      account_exists INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`).run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts (ip, created_at)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_attempts_time ON login_attempts (created_at)").run();
+    loginTableReady = true;
+    return true;
+  } catch (err) {
+    // Never lock the office out because a counter is unavailable.
+    console.error("login_attempts unavailable:", err && err.message);
+    return false;
+  }
+}
+
+function clientIp(request) {
+  const raw = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  return String(raw).split(",")[0].trim().slice(0, 64) || "unknown";
+}
+
+async function loginWindowState(env, ip, since) {
+  const byIp = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, MIN(created_at) AS first FROM login_attempts WHERE ip=? AND created_at>=?"
+  ).bind(ip, since).first();
+  const byAccount = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, MIN(created_at) AS first FROM login_attempts WHERE account_key=? AND created_at>=?"
+  ).bind(LOGIN_ACCOUNT_KEY, since).first();
+  return {
+    ipCount: Number((byIp && byIp.n) || 0),
+    ipFirst: byIp && byIp.first,
+    accountCount: Number((byAccount && byAccount.n) || 0),
+    accountFirst: byAccount && byAccount.first,
+  };
+}
+
+async function recordLoginFailure(env, ip, accountExists) {
+  try {
+    await env.DB.prepare("DELETE FROM login_attempts WHERE created_at < ?")
+      .bind(new Date(Date.now() - LOGIN_RETENTION_MS).toISOString())
+      .run();
+    // Time, address and whether the account exists. Never the password, never its hash.
+    await env.DB.prepare(
+      "INSERT INTO login_attempts (ip, account_key, account_exists, created_at) VALUES (?,?,?,?)"
+    ).bind(ip, LOGIN_ACCOUNT_KEY, accountExists ? 1 : 0, nowIso()).run();
+  } catch (err) {
+    console.error("login attempt not recorded:", err && err.message);
+  }
+}
+
+async function clearLoginFailures(env, ip) {
+  try {
+    await env.DB.prepare("DELETE FROM login_attempts WHERE ip=?").bind(ip).run();
+  } catch (err) {
+    console.error("login attempts not cleared:", err && err.message);
+  }
+}
+
 async function login(env, request) {
   const gate = await gateRecord(env);
-  if (!gate) return json({ ok: false, error: "no_gate" }, 400);
+  const ip = clientIp(request);
+  const tracked = await ensureLoginTable(env);
+
+  if (tracked) {
+    try {
+      const state = await loginWindowState(env, ip, new Date(Date.now() - LOGIN_WINDOW_MS).toISOString());
+      const byIp = state.ipCount >= LOGIN_MAX_PER_IP;
+      const byAccount = state.accountCount >= LOGIN_MAX_PER_ACCOUNT;
+      if (byIp || byAccount) {
+        const oldest = byIp ? state.ipFirst : state.accountFirst;
+        const retry = Math.max(1, Math.ceil((Date.parse(oldest) + LOGIN_WINDOW_MS - Date.now()) / 1000));
+        return json({ ok: false, error: "too_many_attempts" }, 429, { "retry-after": String(retry) });
+      }
+    } catch (err) {
+      console.error("login rate check failed:", err && err.message);
+    }
+  }
+
+  if (!gate) {
+    if (tracked) await recordLoginFailure(env, ip, false);
+    return json({ ok: false, error: "no_gate" }, 400);
+  }
   const body = await request.json().catch(() => ({}));
   const password = String(body.password || "");
   const test = await sha256(gate.salt + ":" + password);
-  if (test !== gate.hash) return json({ ok: false, error: "bad_password" }, 401);
+  if (test !== gate.hash) {
+    if (tracked) await recordLoginFailure(env, ip, true);
+    return json({ ok: false, error: "bad_password" }, 401);
+  }
+  if (tracked) await clearLoginFailures(env, ip);
 
   const token = randomHex(32);
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();

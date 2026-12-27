@@ -111,3 +111,14 @@ INSERT OR REPLACE INTO tasks (id, title, brief, assignee, team, status, priority
  'راوتر موديلات مجانية (أول مشروع للشركة)',
  'مواصفة إسلام من فيديو 12 دقيقة: وركر واحد على Cloudflare بيجمع مزودين مجانيين (Google AI Studio: Gemma 4 وGemini Flash Lite، Groq، OpenRouter free، NVIDIA، Cloudflare Workers AI) بسلسلة ترتيب تنقل للمزود اللي بعده بنفس المحادثة. صور Flux على Workers AI، فيديو LTX على Hugging Face، صوت Gemini TTS. D1 للمشاريع والمحادثات، R2 للصور والفيديو، مفاتيح في Variables and Secrets، GATEWAY_KEY للمستخدم، وAPI بصيغة OpenAI. عدادات لكل موديل، كشف الكود، اختيار أوتو/مانيوال، إخراج PDF/HTML، وواجهة عربية. الحالة: متسجل، لسه ما بدأش.',
  'john', 'management', 'backlog', 1, 'user', datetime('now'), datetime('now'));
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip TEXT NOT NULL,
+  account_key TEXT NOT NULL DEFAULT 'gate',
+  account_exists INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts (ip, created_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_time ON login_attempts (created_at);
